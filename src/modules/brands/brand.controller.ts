@@ -1,43 +1,32 @@
-import asyncHandler from 'express-async-handler';
 import { Request, Response } from "express";
-import * as BrandService from './brand.service.ts';
 import sendResponse from "../../utils/sendResponse.ts";
-import { t } from "../../utils/translate.ts";
+import * as BrandService from "./brand.service.ts";
 
-export const getAllBrands = asyncHandler(
-  async (req: Request, res: Response) => {
-    const result = await BrandService.getAllBrands(req.query as any);
-    sendResponse(res, 200, t("brand:all_fetched"), result);
-  }
-);
+export const getAllBrands = async (req: Request, res: Response) => {
+  const result = await BrandService.getAllBrands(req.query);
+  sendResponse(res, 200, req.t("brand:all_fetched"), result);
+};
 
-export const getBrandById = asyncHandler(
-  async (req: Request, res: Response) => {
-    const brand = await BrandService.getBrandById(req.params.id as string);
-    sendResponse(res, 200, t("brand:fetched"), brand);
-  }
-);
+export const getBrandById = async (req: Request, res: Response) => {
+  const brand = await BrandService.getBrandById(req.params.id as string);
+  sendResponse(res, 200, req.t("brand:fetched"), brand);
+};
 
-export const createBrand = asyncHandler(
-  async (req: Request, res: Response) => {
-    const brand = await BrandService.createBrand(req.body);
-    sendResponse(res, 201, t("brand:created"), brand);
-  }
-);
+export const createBrand = async (req: Request, res: Response) => {
+  const brand = await BrandService.createBrand(req.body ?? {}, req.file);
+  sendResponse(res, 201, req.t("brand:created"), brand);
+};
 
-export const updateBrand = asyncHandler(
-  async (req: Request, res: Response) => {
-    const brand = await BrandService.updateBrand(
-      req.params.id as string,
-      req.body
-    );
-    sendResponse(res, 200, t("brand:updated"), brand);
-  }
-);
+export const updateBrand = async (req: Request, res: Response) => {
+  const brand = await BrandService.updateBrand(
+    req.params.id as string,
+    req.body ?? {},
+    req.file,
+  );
+  sendResponse(res, 200, req.t("brand:updated"), brand);
+};
 
-export const deleteBrand = asyncHandler(
-  async (req: Request, res: Response) => {
-    await BrandService.deleteBrand(req.params.id as string);
-    sendResponse(res, 204, t("brand:deleted"));
-  }
-);
+export const deleteBrand = async (req: Request, res: Response) => {
+  await BrandService.deleteBrand(req.params.id as string);
+  sendResponse(res, 200, req.t("brand:deleted"));
+};

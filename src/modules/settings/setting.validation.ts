@@ -1,44 +1,56 @@
-import { body } from "express-validator";
+import { body, Meta } from "express-validator";
+import { CURRENCY_TYPES, LANGUAGE_TYPES } from "../../constants/setting.ts";
 import validatorMiddleware from "../../middlewares/validation.middleware.ts";
-import { t } from "../../utils/translate.ts";
+
+const msg =
+  (key: string) =>
+  (_: unknown, { req }: Meta) =>
+    (req as any).t(`setting:${key}`);
+
+const NOTIFICATION_KEYS = [
+  "email",
+  "sms",
+  "push",
+  "order_updates",
+  "promotions",
+];
+
+const languageRule = () =>
+  body("language")
+    .isIn(Object.values(LANGUAGE_TYPES))
+    .withMessage(msg("language_invalid"));
+
+const currencyRule = () =>
+  body("currency")
+    .isIn(Object.values(CURRENCY_TYPES))
+    .withMessage(msg("currency_invalid"));
+
+const booleanRule = (field: string) =>
+  body(field).optional().isBoolean().withMessage(msg("value_invalid"));
 
 export const updateSettingsValidator = [
-  body("language")
-    .optional()
-    .isIn(["ar", "en"]).withMessage(t("setting:language_invalid")),
-
-  body("currency")
-    .optional()
-    .isIn(["EGP", "USD", "SAR"]).withMessage(t("setting:currency_invalid")),
-
-  body("timezone")
-    .optional()
-    .isString().withMessage(t("setting:timezone_invalid")),
-
-  body("notifications.email").optional().isBoolean(),
-  body("notifications.sms").optional().isBoolean(),
-  body("notifications.push").optional().isBoolean(),
-  body("notifications.order_updates").optional().isBoolean(),
-  body("notifications.promotions").optional().isBoolean(),
-
-  body("privacy.show_profile").optional().isBoolean(),
-  body("privacy.show_orders").optional().isBoolean(),
-
+  languageRule().optional(),
+  currencyRule().optional(),
+  body("timezone").optional().isString().withMessage(msg("timezone_invalid")),
+  ...NOTIFICATION_KEYS.map((key) => booleanRule(`notifications.${key}`)),
+  booleanRule("privacy.show_profile"),
+  booleanRule("privacy.show_orders"),
   validatorMiddleware,
 ];
 
 export const updateLanguageValidator = [
-  body("language")
-    .notEmpty().withMessage(t("setting:language_required"))
-    .isIn(["ar", "en"]).withMessage(t("setting:language_invalid")),
-
+  body("language").notEmpty().withMessage(msg("language_required")),
+  languageRule(),
   validatorMiddleware,
 ];
 
 export const updateCurrencyValidator = [
-  body("currency")
-    .notEmpty().withMessage(t("setting:currency_required"))
-    .isIn(["EGP", "USD", "SAR"]).withMessage(t("setting:currency_invalid")),
+  body("currency").notEmpty().withMessage(msg("currency_required")),
+  currencyRule(),
+  validatorMiddleware,
+];
 
+export const updateNotificationsValidator = [
+  ...NOTIFICATION_KEYS.map(booleanRule),
   validatorMiddleware,
 ];

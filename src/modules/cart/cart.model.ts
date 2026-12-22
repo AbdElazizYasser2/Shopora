@@ -36,7 +36,7 @@ const cartSchema = new Schema<ICart, ICartModel>(
       default: undefined,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 cartSchema.pre(/^find/, function () {
@@ -46,10 +46,7 @@ cartSchema.pre(/^find/, function () {
   });
 });
 
-cartSchema.index({ user: 1 });
+cartSchema.index({ user: 1 }, { unique: true });
 
-const Cart = mongoose.model<ICart, ICartModel>(
-  "Cart", 
-  cartSchema
-);
+const Cart = mongoose.model<ICart, ICartModel>("Cart", cartSchema);
 export default Cart;

@@ -1,78 +1,58 @@
-import slugify from "slugify";
-import { body, check } from "express-validator";
-import validatorMiddleware from '../../middlewares/validation.middleware.ts';
-import Brand from './brand.model.ts';
-import { t } from "../../utils/translate.ts";
+import { body, Meta, param } from "express-validator";
+import validatorMiddleware from "../../middlewares/validation.middleware.ts";
+import Brand from "./brand.model.ts";
 
-export const createBrandValidator = [
-  check("name")
-    .notEmpty().withMessage(t("brand:name_required"))
-    .isLength({ min: 3, max: 100 }).withMessage(t("brand:name_length"))
-    .custom(async (val: string, { req }: any) => {
-      const existingBrand = await Brand.findOne({ name: val });
-      if (existingBrand) 
-        throw new Error(t("brand:name_exists"));
-      req.body.slug = slugify(val);
+const msg =
+  (key: string) =>
+  (_: unknown, { req }: Meta) =>
+    (req as any).t(key);
+
+const idRule = param("id").isMongoId().withMessage(msg("brand:id_invalid"));
+
+const nameRule = () =>
+  body("name")
+    .isString()
+    .bail()
+    .trim()
+    .isLength({ min: 3, max: 100 })
+    .withMessage(msg("brand:name_length"))
+    .bail()
+    .custom(async (val: string, { req }) => {
+      const existing = await Brand.findOne({ name: val });
+      if (existing && existing.id !== req.params?.id)
+        throw new Error((req as any).t("brand:name_exists"));
       return true;
-    }),
+    });
 
-  check("logo")
-    .optional()
-    .isLength({ max: 255 })
-    .isString().withMessage(t("brand:logo_invalid")),
-
-  check("website")
+const optionalRules = [
+  body("website")
     .optional()
     .isURL()
+    .withMessage(msg("brand:website_invalid"))
     .isLength({ max: 255 })
-    .withMessage(t("brand:website_invalid")),
-
-  check("description")
+    .withMessage(msg("brand:website_invalid")),
+  body("description")
     .optional()
-    .isString().withMessage(t("brand:description_invalid")),
-
-  check("is_active")
+    .isString()
+    .withMessage(msg("brand:description_invalid")),
+  body("is_active")
     .optional()
-    .isBoolean().withMessage(t("brand:is_active_invalid")),
-
-  validatorMiddleware,
+    .isBoolean()
+    .withMessage(msg("brand:is_active_invalid")),
 ];
 
-export const getBrandValidator = [
-  check("id").isMongoId().withMessage(t("brand:id_invalid")),
+export const createBrandValidator = [
+  body("name").notEmpty().withMessage(msg("brand:name_required")),
+  nameRule(),
+  ...optionalRules,
   validatorMiddleware,
 ];
 
 export const updateBrandValidator = [
-  check("id").isMongoId().withMessage(t("brand:id_invalid")),
-
-  body("name")
-    .optional()
-    .isLength({ min: 3, max: 100 }).withMessage(t("brand:name_length"))
-    .custom(async (val: string, { req }: any) => {
-      const existingBrand = await Brand.findOne({ name: val });
-      if (existingBrand && existingBrand._id.toString() !== req.params?.id)
-        throw new Error(t("brand:name_in_use"));
-      req.body.slug = slugify(val);
-      return true;
-    }),
-
-  body("description")
-    .optional()
-    .isString().withMessage(t("brand:description_invalid")),
-
-  body("website")
-    .optional()
-    .isURL().withMessage(t("brand:website_invalid")),
-
-  body("is_active")
-    .optional()
-    .isBoolean().withMessage(t("brand:is_active_invalid")),
-
+  idRule,
+  nameRule().optional(),
+  ...optionalRules,
   validatorMiddleware,
 ];
-
-export const deleteBrandValidator = [
-  check("id").isMongoId().withMessage(t("brand:id_invalid")),
-  validatorMiddleware,
-];
+export const getBrandValidator = [idRule, validatorMiddleware];
+export const deleteBrandValidator = [idRule, validatorMiddleware];

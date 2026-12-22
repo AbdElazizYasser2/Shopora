@@ -1,26 +1,9 @@
-FROM node:20-alpine AS builder
-
+FROM node:24-alpine
 WORKDIR /app
-
-COPY package*.json ./
-RUN npm ci
-
-COPY . .
-RUN npm run build
-
-FROM node:20-alpine AS production
-
-WORKDIR /app
-
 ENV NODE_ENV=production
-
 COPY package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
-
-COPY --from=builder /app/dist ./dist
-
-EXPOSE 5000
-
+RUN npm ci --omit=dev
+COPY --chown=node:node . .
 USER node
-
-CMD ["node", "dist/server.js"]
+EXPOSE 3000
+CMD ["node", "--import", "tsx", "--import", "./src/instrument.ts", "src/server.ts"]

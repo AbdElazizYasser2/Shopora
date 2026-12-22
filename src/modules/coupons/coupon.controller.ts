@@ -1,53 +1,38 @@
-import asyncHandler from "express-async-handler";
 import { Request, Response } from "express";
-import * as CouponService from "./coupon.service.ts";
 import sendResponse from "../../utils/sendResponse.ts";
-import { t } from "../../utils/translate.ts";
+import * as CouponService from "./coupon.service.ts";
 
-export const getAllCoupons = asyncHandler(
-  async (req: Request, res: Response) => {
-    const result = await CouponService.getAllCoupons(req.query as any);
-    sendResponse(res, 200, t("coupon:all_fetched"), result);
-  }
-);
+const paramId = (req: Request) => req.params.id as string;
 
-export const getCouponById = asyncHandler(
-  async (req: Request, res: Response) => {
-    const coupon = await CouponService.getCouponById(req.params.id as string);
-    sendResponse(res, 200, t("coupon:fetched"), coupon);
-  }
-);
+export const getAllCoupons = async (req: Request, res: Response) => {
+  const result = await CouponService.getAllCoupons(req.query);
+  sendResponse(res, 200, req.t("coupon:all_fetched"), result);
+};
 
-export const createCoupon = asyncHandler(
-  async (req: Request, res: Response) => {
-    const coupon = await CouponService.createCoupon(req.body);
-    sendResponse(res, 201, t("coupon:created"), coupon);
-  }
-);
+export const getCouponById = async (req: Request, res: Response) => {
+  const coupon = await CouponService.getCouponById(paramId(req));
+  sendResponse(res, 200, req.t("coupon:fetched"), coupon);
+};
 
-export const updateCoupon = asyncHandler(
-  async (req: Request, res: Response) => {
-    const coupon = await CouponService.updateCoupon(
-      req.params.id as string,
-      req.body
-    );
-    sendResponse(res, 200, t("coupon:updated"), coupon);
-  }
-);
+export const createCoupon = async (req: Request, res: Response) => {
+  const coupon = await CouponService.createCoupon(req.body);
+  sendResponse(res, 201, req.t("coupon:created"), coupon);
+};
 
-export const deleteCoupon = asyncHandler(
-  async (req: Request, res: Response) => {
-    await CouponService.deleteCoupon(req.params.id as string);
-    sendResponse(res, 204, t("coupon:deleted"));
-  }
-);
+export const updateCoupon = async (req: Request, res: Response) => {
+  const coupon = await CouponService.updateCoupon(paramId(req), req.body);
+  sendResponse(res, 200, req.t("coupon:updated"), coupon);
+};
 
-export const applyCoupon = asyncHandler(
-  async (req: Request, res: Response) => {
-    const result = await CouponService.applyCoupon(
-      req.body.code,
-      req.body.totalPrice
-    );
-    sendResponse(res, 200, t("coupon:applied"), result);
-  }
-);
+export const deleteCoupon = async (req: Request, res: Response) => {
+  await CouponService.deleteCoupon(paramId(req));
+  sendResponse(res, 200, req.t("coupon:deleted"));
+};
+
+export const applyCoupon = async (req: Request, res: Response) => {
+  const result = await CouponService.applyCoupon(
+    req.user!._id.toString(),
+    req.body.code,
+  );
+  sendResponse(res, 200, req.t("coupon:applied"), result);
+};

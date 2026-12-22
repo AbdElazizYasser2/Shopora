@@ -1,13 +1,11 @@
 import { Router } from "express";
-import {
-  getWishlist,
-  addProductToWishlist,
-  removeProductFromWishlist,
-  clearWishlist,
-} from "./wishlist.controller.ts";
-
 import { protect } from "../../middlewares/auth.middleware.ts";
-
+import {
+  addProductToWishlist,
+  clearWishlist,
+  getWishlist,
+  removeProductFromWishlist,
+} from "./wishlist.controller.ts";
 import {
   addProductToWishlistValidator,
   removeProductFromWishlistValidator,
@@ -15,18 +13,14 @@ import {
 
 const router = Router();
 
-router.get("/", protect, getWishlist);
+router.use(protect);
 
-router.post("/:productId", protect,
-  addProductToWishlistValidator,
-  addProductToWishlist
-);
+router.get("/", getWishlist);
+router.delete("/clear", clearWishlist);
 
-router.delete("/:productId", protect,
-  removeProductFromWishlistValidator,
-  removeProductFromWishlist
-);
-
-router.delete("/clear", protect, clearWishlist);
+router
+  .route("/:productId")
+  .post(addProductToWishlistValidator, addProductToWishlist)
+  .delete(removeProductFromWishlistValidator, removeProductFromWishlist);
 
 export default router;

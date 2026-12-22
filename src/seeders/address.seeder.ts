@@ -1,16 +1,18 @@
-import Address from '../modules/address/address.model.ts';
-import User from '../modules/users/user.model.ts';
+import Address from "../modules/address/address.model.ts";
+import User from "../modules/users/user.model.ts";
 
 const seedAddresses = async (): Promise<void> => {
   try {
     await Address.deleteMany();
-    const users = await User.find();
+
+    const first = await User.findOne({ email: "abdelaziz@test.com" }).orFail();
+    const second = await User.findOne({ email: "ahmed@test.com" }).orFail();
 
     await Address.create([
       {
-        user: users[0]._id,
-        first_name: "Ahmed",
-        last_name: "Mohamed",
+        user: first._id,
+        first_name: "Abdelaziz",
+        last_name: "Yasser",
         phone: "01012345678",
         address_line1: "123 Tahrir St",
         city: "Cairo",
@@ -19,9 +21,9 @@ const seedAddresses = async (): Promise<void> => {
         is_default: true,
       },
       {
-        user: users[1]._id,
-        first_name: "Ali",
-        last_name: "Hassan",
+        user: second._id,
+        first_name: "Ahmed",
+        last_name: "Mohamed",
         phone: "01098765432",
         address_line1: "456 Nile St",
         city: "Giza",

@@ -1,33 +1,33 @@
-import User from '../modules/users/user.model.ts';
-
-interface UserSeed {
-  first_name: string;
-  last_name: string;
-  email: string;
-  password: string;
-}
+import { USER_ROLES } from "../constants/auth.ts";
+import User from "../modules/users/user.model.ts";
 
 const seedUsers = async (): Promise<void> => {
   try {
     await User.deleteMany();
 
-    const users: UserSeed[] = [
+    await User.create([
+      {
+        first_name: "Admin",
+        last_name: "User",
+        email: "admin@test.com",
+        password: "12345678",
+        role: USER_ROLES.ADMIN,
+      },
       {
         first_name: "Abdelaziz",
         last_name: "Yasser",
         email: "abdelaziz@test.com",
-        password: "12345678"
+        password: "12345678",
       },
       {
         first_name: "Ahmed",
         last_name: "Mohamed",
         email: "ahmed@test.com",
-        password: "12345678"
-      }
-    ];
+        password: "12345678",
+      },
+    ]);
 
-    await User.insertMany(users);
-    console.log('User Seeded Successfully');
+    console.log("Users seeded successfully");
   } catch (err) {
     console.error(`Error seeding users: ${err}`);
     throw err;

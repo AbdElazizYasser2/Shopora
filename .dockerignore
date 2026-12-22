@@ -1,6 +1,5 @@
 node_modules
 dist
-npm-debug.log
 .git
 .gitignore
 .env
@@ -11,3 +10,4 @@ npm-debug.log
 coverage
 *.log
 .DS_Store
+uploads

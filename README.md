@@ -1,140 +1,106 @@
-# E-Commerce Platform REST API
+# Shopora
 
-A scalable and production-ready E-Commerce REST API built with **Node.js**, **Express.js**, **TypeScript**, and **MongoDB** following a modular architecture.
-
----
+A REST API for an online store, built with Node.js, Express 5, TypeScript and MongoDB. Arabic and English responses are picked from the `Accept-Language` header.
 
 ## Features
 
-- Authentication & Authorization (JWT)
-- User Management
-- Products Management
-- Categories
-- Brands
-- Wishlist
-- Shopping Cart
-- Orders
-- Payments
-- Coupons
-- Reviews & Ratings
-- User Addresses
-- Shipping Methods
-- Notifications
-- Settings
-- Internationalization (i18n)
-- Security Best Practices
-- Email Services
-- Validation
-- Compression
-- Rate Limiting
-- Request Logging
-- Global Error Handling
+- JWT authentication, password reset by email, and role-based access
+- Products, categories, brands, cart, wishlist, addresses and reviews
+- Orders with stock control, coupons and shipping methods
+- Card payments through Paymob, confirmed by an HMAC-verified webhook
+- Unpaid card orders are cancelled after 30 minutes and the stock is restored
+- Real-time notifications with Socket.IO
+- Product recommendations based on order, cart and wishlist history (Claude API)
+- Redis caching and rate limiting, BullMQ background jobs
+- Image uploads to Cloudinary
+- Logging with Pino, error tracking with Sentry
 
----
+## Tech stack
 
-# Installation
+Node.js, Express 5, TypeScript, MongoDB (Mongoose), Redis, BullMQ, Socket.IO, Docker, Nginx
 
-Clone the repository
+## Getting started
+
+### With Docker
 
 ```bash
-https://github.com/AbdElazizYasser2/Shopora.git
+git clone <repository-url>
+cd Shopora
+cp .env.example .env   # then fill in the values
+docker compose up -d --build
 ```
 
-Install dependencies
+The API is served at `http://localhost`, and `http://localhost/health` should return `{"status":"ok"}`.
+
+### Without Docker
+
+You need Node.js 24, MongoDB and Redis running locally.
 
 ```bash
 npm install
-```
-
-Create environment variables
-
-```bash
 cp .env.example .env
+npx tsx watch --env-file=.env src/server.ts
 ```
 
-Run development server
+Start the worker in a second terminal. Emails and order expiry depend on it.
 
 ```bash
-npm run dev
+npx tsx watch --env-file=.env src/worker.ts
 ```
 
-Build project
+## Environment variables
 
-```bash
-npm run build
-```
+| Variable                                                                             | Description                                     |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `NODE_ENV`,`PORT`                                                                    | Environment and server port                     |
+| `CLIENT_URL`                                                                         | Frontend origin, used for CORS and redirects    |
+| `API_URL`                                                                            | Public API address, used by the payment webhook |
+| `MONGO_URI`,`REDIS_URL`                                                              | Database connections                            |
+| `JWT_SECRET`,`JWT_EXPIRES_IN`                                                        | Token signing                                   |
+| `EMAIL_HOST`,`EMAIL_PORT`,`EMAIL_USER`,`EMAIL_PASSWORD`,`EMAIL_FROM`                 | SMTP settings                                   |
+| `CLOUDINARY_CLOUD_NAME`,`CLOUDINARY_API_KEY`,`CLOUDINARY_API_SECRET`                 | Image storage                                   |
+| `PAYMOB_SECRET_KEY`,`PAYMOB_PUBLIC_KEY`,`PAYMOB_HMAC_SECRET`,`PAYMOB_INTEGRATION_ID` | Payments                                        |
+| `ANTHROPIC_API_KEY`                                                                  | Recommendations                                 |
+| `SENTRY_DSN`,`LOG_LEVEL`                                                             | Monitoring                                      |
 
-Run production
+## Main endpoints
 
-```bash
-npm start
-```
+All routes start with `/api/v1`.
 
----
+| Route                                    | Purpose                         |
+| ---------------------------------------- | ------------------------------- |
+| `/auth`                                  | Register, login, password reset |
+| `/users`                                 | User management (admin)         |
+| `/products`,`/categories`,`/brands`      | Catalogue                       |
+| `/cart`,`/wishlists`,`/addresses`        | Customer data                   |
+| `/orders`,`/coupons`,`/shipping-methods` | Ordering                        |
+| `/payments`,`/paymob`                    | Transactions and checkout       |
+| `/reviews`,`/notifications`,`/settings`  | Reviews, alerts, preferences    |
+| `/recommendations`                       | Suggested products              |
 
-# Scripts
+Protected routes expect `Authorization: Bearer <token>`.
 
-```bash
-npm run dev
-```
-
-Start development server.
-
-```bash
-npm run build
-```
-
-Compile TypeScript.
-
-```bash
-npm start
-```
-
-Run production server.
-
-```bash
-npm run seed
-```
-
-Seed database.
-
----
-
-# Authentication
-
-This API uses **JWT Authentication**.
-
-Protected routes require:
+## Project structure
 
 ```
-Authorization: Bearer <token>
+src/
+  config/        database, Redis, Socket.IO, i18n, Cloudinary
+  constants/     shared values
+  locales/       ar and en translations
+  middlewares/   auth, errors, validation, upload, cache, rate limit
+  modules/       one folder per feature
+  queues/        BullMQ queues
+  services/      email, payments, notifications, AI
+  seeders/       sample data
+  app.ts         Express app
+  server.ts      API entry point
+  worker.ts      background jobs
+nginx/           reverse proxy config
 ```
 
----
+## Roadmap
 
-# Security
-
-The API includes:
-
-- Helmet
-- CORS
-- Rate Limiting
-- HPP Protection
-- Password Hashing
-- JWT Authentication
-- Request Validation
-- Global Error Handling
-
----
-
-# Future Improvements
-
-- Redis Caching
-- Cloudinary Image Upload
-- Unit Testing
-- Integration Testing
-- CI/CD Pipeline
-- Background Jobs (BullMQ)
-- Elasticsearch
-
----
+- Automated tests
+- API documentation with Swagger
+- Refunds through Paymob
+- CI with GitHub Actions

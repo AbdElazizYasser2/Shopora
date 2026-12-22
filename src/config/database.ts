@@ -1,17 +1,27 @@
 import mongoose from "mongoose";
 
-const connectionDB = async (): Promise<void> => {
-  try {
-    const conn = await mongoose.connect("mongodb://127.0.0.1:27017/ecommerce");
-    console.log(`Connection Successfully ${conn.connection.host}`);
-  } catch (error) {
-    if (error instanceof Error) {
-      console.error(`Error ${error.message}`);
-    } else {
-      console.error('An unknown error occurred');
-    }
-    process.exit(1);
+const connectDB = async (): Promise<void> => {
+  const uri = process.env.MONGO_URI;
+  if (!uri) {
+    throw new Error("MONGO_URI is not defined");
   }
+
+  mongoose.connection.on("error", (err) =>
+    console.error("MongoDB error:", err),
+  );
+  mongoose.connection.on("disconnected", () =>
+    console.warn("MongoDB disconnected"),
+  );
+  mongoose.connection.on("reconnected", () =>
+    console.log("MongoDB reconnected"),
+  );
+
+  const { connection } = await mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 5000,
+    autoIndex: process.env.NODE_ENV !== "production",
+  });
+
+  console.log(`MongoDB connected: ${connection.host}/${connection.name}`);
 };
 
-export default connectionDB;
+export default connectDB;

@@ -6,8 +6,8 @@ export const addressSchema = new Schema<IAddress, IAddressModel>(
   {
     user: {
       type: Schema.Types.ObjectId,
-      ref: 'User',
-      required: [true, 'Address must belong to a user'],
+      ref: "User",
+      required: [true, "Address must belong to a user"],
     },
 
     type: {
@@ -17,17 +17,13 @@ export const addressSchema = new Schema<IAddress, IAddressModel>(
     },
 
     first_name: { type: String, required: true, trim: true },
-
     last_name: { type: String, required: true, trim: true },
-
     email: { type: String, lowercase: true, trim: true },
-
     phone: {
       type: String,
       trim: true,
       required: [true, "Phone number is required"],
     },
-
     address_line1: { type: String, required: true },
 
     address_line2: String,
@@ -40,29 +36,23 @@ export const addressSchema = new Schema<IAddress, IAddressModel>(
 
     country: { type: String, default: "Egypt" },
 
-    is_default: {
-      type: Boolean,
-      default: false,
-    },
+    is_default: { type: Boolean, default: false },
 
-    is_delete: {
-      type: Boolean,
-      default: false,
-      select: false,
-    },
+    is_deleted: { type: Boolean, default: false, select: false },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 addressSchema.index({ user: 1, is_default: 1 });
-addressSchema.index({ type: 1 });
 
-addressSchema.pre(/^find/, function () {
-  (this as mongoose.Query<IAddress[], IAddress>).where({ is_delete: false });
-});
-
-const Address = mongoose.model<IAddress, IAddressModel>(
-  "Address", 
-  addressSchema
+addressSchema.pre(
+  /^(find|count)/,
+  function (this: mongoose.Query<unknown, IAddress>) {
+    this.where({ is_deleted: { $ne: true } });
+  },
 );
-export default Address;
+
+export default mongoose.model<IAddress, IAddressModel>(
+  "Address",
+  addressSchema,
+);

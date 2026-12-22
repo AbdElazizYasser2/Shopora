@@ -24,47 +24,34 @@ const couponSchema = new Schema<ICoupon, ICouponModel>(
       required: [true, "Coupon discount value is required"],
     },
 
-    start_at: {
-      type: Date,
-      required: [true, "Start date is required"],
-    },
+    start_at: { type: Date, required: [true, "Start date is required"] },
 
-    expire_at: {
-      type: Date,
-      required: [true, "Expiration date is required"],
-    },
+    expire_at: { type: Date, required: [true, "Expiration date is required"] },
 
-    used_count: {
-      type: Number,
-      default: 0,
-    },
+    used_count: { type: Number, default: 0 },
 
-    is_active: {
-      type: Boolean,
-      default: true,
-    },
+    is_active: { type: Boolean, default: true },
 
-    is_deleted: {
-      type: Boolean,
-      default: false,
-      select: false,
-    }
+    is_deleted: { type: Boolean, default: false, select: false },
   },
   {
     timestamps: true,
     toJSON: { virtuals: true },
     toObject: { virtuals: true },
-  }
+  },
 );
 
 couponSchema.index({ name: 1, is_active: 1, expire_at: 1 });
 
 couponSchema.virtual("is_expired").get(function () {
-  return Date.now() > this.expire_at.getTime();
+  return this.expire_at ? Date.now() > this.expire_at.getTime() : false;
 });
 
-const Coupon = mongoose.model<ICoupon, ICouponModel>(
-  "Coupon", 
-  couponSchema
+couponSchema.pre(
+  /^(find|count)/,
+  function (this: mongoose.Query<unknown, ICoupon>) {
+    this.where({ is_deleted: { $ne: true } });
+  },
 );
-export default Coupon;
+
+export default mongoose.model<ICoupon, ICouponModel>("Coupon", couponSchema);

@@ -1,43 +1,35 @@
-import asyncHandler from 'express-async-handler';
 import { Request, Response } from "express";
-import * as ShippingMethodService from './shippingMethod.service.ts';
-import sendResponse from '../../utils/sendResponse.ts';
-import { t } from "../../utils/translate.ts";
+import sendResponse from "../../utils/sendResponse.ts";
+import * as ShippingMethodService from "./shippingMethod.service.ts";
 
-export const getAllShippingMethods = asyncHandler(
-  async (req: Request, res: Response) => {
-    const result = await ShippingMethodService.getAllShippingMethods();
-    sendResponse(res, 200, t("shippingMethod:all_fetched"), result);
-  }
-);
+const paramId = (req: Request) => req.params.id as string;
 
-export const getShippingMethodById = asyncHandler(
-  async (req: Request, res: Response) => {
-    const shippingMethod = await ShippingMethodService.getShippingMethodById(req.params.id as string);
-    sendResponse(res, 200, t("shippingMethod:fetched"), shippingMethod);
-  }
-);
+export const getAllShippingMethods = async (req: Request, res: Response) => {
+  const result = await ShippingMethodService.getAllShippingMethods();
+  sendResponse(res, 200, req.t("shippingMethod:all_fetched"), result);
+};
 
-export const createShippingMethod = asyncHandler(
-  async (req: Request, res: Response) => {
-    const shippingMethod = await ShippingMethodService.createShippingMethod(req.body);
-    sendResponse(res, 201, t("shippingMethod:created"), shippingMethod);
-  }
-);
+export const getShippingMethodById = async (req: Request, res: Response) => {
+  const method = await ShippingMethodService.getShippingMethodById(
+    paramId(req),
+  );
+  sendResponse(res, 200, req.t("shippingMethod:fetched"), method);
+};
 
-export const updateShippingMethod = asyncHandler(
-  async (req: Request, res: Response) => {
-    const shippingMethod = await ShippingMethodService.updateShippingMethod(
-      req.params.id as string,
-      req.body
-    );
-    sendResponse(res, 200, t("shippingMethod:updated"), shippingMethod);
-  }
-);
+export const createShippingMethod = async (req: Request, res: Response) => {
+  const method = await ShippingMethodService.createShippingMethod(req.body);
+  sendResponse(res, 201, req.t("shippingMethod:created"), method);
+};
 
-export const deleteShippingMethod = asyncHandler(
-  async (req: Request, res: Response) => {
-    await ShippingMethodService.deleteShippingMethod(req.params.id as string);
-    sendResponse(res, 204, t("shippingMethod:deleted"));
-  }
-);
+export const updateShippingMethod = async (req: Request, res: Response) => {
+  const method = await ShippingMethodService.updateShippingMethod(
+    paramId(req),
+    req.body,
+  );
+  sendResponse(res, 200, req.t("shippingMethod:updated"), method);
+};
+
+export const deleteShippingMethod = async (req: Request, res: Response) => {
+  await ShippingMethodService.deleteShippingMethod(paramId(req));
+  sendResponse(res, 200, req.t("shippingMethod:deleted"));
+};

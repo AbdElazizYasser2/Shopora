@@ -1,75 +1,59 @@
 import UserSettings from "./setting.model.ts";
-import { IUserSettings } from "./setting.interface.ts";
-import ApiError from "../../utils/ApiError.ts";
-import { CURRENCY_TYPES, LANGUAGE_TYPES } from "../../constants/setting.ts";
-import { t } from "../../utils/translate.ts";
 
-export const getUserSettings = async (userId: string) => {
-  let settings = await UserSettings.findOne({ user: userId });
-  if (!settings) {
-    settings = await UserSettings.create({ user: userId });
-  }
-  return settings;
-};
+const NOTIFICATION_KEYS = [
+  "email",
+  "sms",
+  "push",
+  "order_updates",
+  "promotions",
+];
 
-export const updateUserSettings = async (userId: string, data: Partial<IUserSettings>) => {
-  const settings = await UserSettings.findOneAndUpdate(
-    { user: userId },
-    data,
-    { new: true, upsert: true }
+const ALLOWED = [
+  "language",
+  "currency",
+  "timezone",
+  ...NOTIFICATION_KEYS.map((key) => `notifications.${key}`),
+  "privacy.show_profile",
+  "privacy.show_orders",
+];
+
+const getPath = (data: any, path: string) =>
+  path.split(".").reduce((value, key) => value?.[key], data);
+
+const saveSettings = (userId: string, data: Record<string, unknown>) => {
+  const changes = Object.fromEntries(
+    ALLOWED.filter((path) => getPath(data, path) !== undefined).map((path) => [
+      path,
+      getPath(data, path),
+    ]),
   );
-  if (!settings) 
-    throw new ApiError(t("setting:not_found"), 404);
-  return settings;
+
+  return UserSettings.findOneAndUpdate(
+    { user: userId },
+    { $set: changes },
+    { new: true, upsert: true, runValidators: true },
+  );
 };
 
-export const updateLanguage = async (userId: string, language: IUserSettings["language"]) => {
-  const settings = await UserSettings.findOneAndUpdate(
-    { user: userId },
-    { language },
-    { new: true, upsert: true }
-  );
-  return settings;
-};
+export const getUserSettings = (userId: string) => saveSettings(userId, {});
 
-export const updateCurrency = async (userId: string, currency: IUserSettings["currency"]) => {
-  const settings = await UserSettings.findOneAndUpdate(
-    { user: userId },
-    { currency },
-    { new: true, upsert: true }
-  );
-  return settings;
-};
+export const updateUserSettings = (
+  userId: string,
+  data: Record<string, unknown>,
+) => saveSettings(userId, data);
 
-export const updateNotifications = async (userId: string, notifications: Partial<IUserSettings["notifications"]>) => {
-  const settings = await UserSettings.findOneAndUpdate(
-    { user: userId },
-    { notifications },
-    { new: true, upsert: true }
-  );
-  return settings;
-};
+export const updateLanguage = (userId: string, language: string) =>
+  saveSettings(userId, { language });
+
+export const updateCurrency = (userId: string, currency: string) =>
+  saveSettings(userId, { currency });
+
+export const updateNotifications = (
+  userId: string,
+  notifications: Record<string, unknown>,
+) => saveSettings(userId, { notifications });
 
 export const resetSettings = async (userId: string) => {
-  const settings = await UserSettings.findOneAndUpdate(
-    { user: userId },
-    {
-      language: LANGUAGE_TYPES.AR,
-      currency: CURRENCY_TYPES.EGP,
-      timezone: "Africa/Cairo",
-      notifications: {
-        email: true,
-        sms: true,
-        push: true,
-        order_updates: true,
-        promotions: false,
-      },
-      privacy: {
-        show_profile: true,
-        show_orders: false,
-      },
-    },
-    { new: true, upsert: true }
-  );
-  return settings;
+  await UserSettings.deleteOne({ user: userId });
+  return UserSettings.create({ user: userId });
 };

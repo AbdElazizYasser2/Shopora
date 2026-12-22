@@ -1,116 +1,135 @@
-import { check, body } from "express-validator";
-import slugify from "slugify";
+import { body, check, Meta, param } from "express-validator";
+import { STOCK_STATUS } from "../../constants/product.ts";
 import validatorMiddleware from "../../middlewares/validation.middleware.ts";
-import Product from './product.model.ts';
-import Category from '../categories/category.model.ts';
-import Brand from '../brands/brand.model.ts';
-import { t } from "../../utils/translate.ts";
+import Brand from "../brands/brand.model.ts";
+import Category from "../categories/category.model.ts";
+import Product from "./product.model.ts";
 
-export const createProductValidator = [
-  check("name")
-    .notEmpty().withMessage(t("product:name_required"))
-    .isString().withMessage(t("product:name_string"))
-    .isLength({ min: 3 }).withMessage(t("product:name_too_short"))
-    .custom(async (val: string, { req }: any) => {
-      const existingProduct = await Product.findOne({ name: val });
-      if (existingProduct) throw new Error(t("product:name_exists"));
-      req.body.slug = slugify(val);
+const msg =
+  (key: string) =>
+  (_: unknown, { req }: Meta) =>
+    (req as any).t(key);
+const fail = (req: unknown, key: string, params = {}) =>
+  new Error((req as any).t(key, params));
+
+const idRule = (name: string, key: string) =>
+  param(name).isMongoId().withMessage(msg(key));
+
+const nameRule = () =>
+  body("name")
+    .isString()
+    .withMessage(msg("product:name_string"))
+    .bail()
+    .trim()
+    .isLength({ min: 3 })
+    .withMessage(msg("product:name_too_short"))
+    .bail()
+    .custom(async (val: string, { req }) => {
+      const existing = await Product.findOne({ name: val });
+      if (existing && existing.id !== req.params?.id)
+        throw fail(req, "product:name_exists");
       return true;
-    }),
+    });
 
-  check("sku")
-    .notEmpty().withMessage(t("product:sku_required"))
-    .custom(async (val: string) => {
-      const existingSku = await Product.findOne({ sku: val.toUpperCase() });
-      if (existingSku) throw new Error(t("product:sku_exists"));
+const skuRule = () =>
+  body("sku")
+    .isString()
+    .bail()
+    .trim()
+    .custom(async (val: string, { req }) => {
+      const existing = await Product.findOne({ sku: val.toUpperCase() });
+      if (existing && existing.id !== req.params?.id)
+        throw fail(req, "product:sku_exists");
       return true;
-    }),
+    });
 
-  check("description")
-    .notEmpty().withMessage(t("product:description_required"))
-    .isLength({ min: 20 }).withMessage(t("product:description_too_short")),
+const descriptionRule = () =>
+  body("description")
+    .isLength({ min: 20 })
+    .withMessage(msg("product:description_too_short"));
 
-  check("price")
-    .notEmpty().withMessage(t("product:price_required"))
-    .isNumeric().withMessage(t("product:price_invalid"))
-    .isFloat({ max: 1000000 }).withMessage(t("product:price_too_high")),
+const priceRule = () =>
+  body("price")
+    .isFloat({ min: 0, max: 1000000 })
+    .withMessage(msg("product:price_invalid"));
 
-  check("compare_price")
+const categoryRule = () =>
+  body("category")
+    .isMongoId()
+    .withMessage(msg("product:category_id_invalid"))
+    .bail()
+    .custom(async (val: string, { req }) => {
+      if (!(await Category.findById(val)))
+        throw fail(req, "product:category_not_found", { id: val });
+      return true;
+    });
+
+const optionalRules = [
+  body("compare_price")
     .optional()
-    .isNumeric().withMessage(t("product:compare_price_invalid"))
-    .custom((val: number, { req }: any) => {
-      if (val <= req.body.price)
-        throw new Error(t("product:compare_price_greater"));
+    .isFloat({ min: 0 })
+    .withMessage(msg("product:compare_price_invalid")),
+  body("cost").optional().isFloat({ min: 0 }),
+  body("quantity")
+    .optional()
+    .isInt({ min: 0 })
+    .withMessage(msg("product:quantity_invalid")),
+  body("low_stock_threshold").optional().isInt({ min: 0 }),
+  body(["track_inventory", "is_active", "is_featured"]).optional().isBoolean(),
+  body("stock_status")
+    .optional()
+    .isIn(Object.values(STOCK_STATUS))
+    .withMessage(msg("product:stock_status_invalid")),
+  body("brand")
+    .optional()
+    .isMongoId()
+    .withMessage(msg("product:brand_id_invalid"))
+    .bail()
+    .custom(async (val: string, { req }) => {
+      if (!(await Brand.findById(val)))
+        throw fail(req, "product:brand_not_found", { id: val });
       return true;
     }),
-
-  check("quantity")
-    .optional()
-    .isNumeric().withMessage(t("product:quantity_invalid"))
-    .isInt({ min: 0 }).withMessage(t("product:quantity_negative")),
-
-  check("category")
-    .notEmpty().withMessage(t("product:category_required"))
-    .isMongoId().withMessage(t("product:category_id_invalid"))
-    .custom(async (val: string) => {
-      const category = await Category.findById(val);
-      if (!category) throw new Error(t("product:category_not_found", { id: val }));
-      return true;
-    }),
-
-  check("brand")
-    .optional()
-    .isMongoId().withMessage(t("product:brand_id_invalid"))
-    .custom(async (val: string) => {
-      const brand = await Brand.findById(val);
-      if (!brand) throw new Error(t("product:brand_not_found", { id: val }));
-      return true;
-    }),
-
-  check("stock_status")
-    .optional()
-    .isIn(["in_stock", "out_of_stock", "on_backorder"])
-    .withMessage(t("product:stock_status_invalid")),
-
-  validatorMiddleware,
 ];
 
-export const getProductValidator = [
-  check("id").isMongoId().withMessage(t("product:id_invalid")),
+export const createProductValidator = [
+  check("name").notEmpty().withMessage(msg("product:name_required")),
+  check("sku").notEmpty().withMessage(msg("product:sku_required")),
+  check("description")
+    .notEmpty()
+    .withMessage(msg("product:description_required")),
+  check("price").notEmpty().withMessage(msg("product:price_required")),
+  check("category").notEmpty().withMessage(msg("product:category_required")),
+  nameRule(),
+  skuRule(),
+  descriptionRule(),
+  priceRule(),
+  categoryRule(),
+  ...optionalRules,
   validatorMiddleware,
 ];
 
 export const updateProductValidator = [
-  check("id").isMongoId().withMessage(t("product:id_invalid")),
-
-  body("name")
-    .optional()
-    .custom(async (val: string, { req }: any) => {
-      const existingProduct = await Product.findOne({ name: val });
-      if (existingProduct && existingProduct._id.toString() !== req.params?.id)
-        throw new Error(t("product:name_in_use"));
-      req.body.slug = slugify(val);
-      return true;
-    }),
-
-  body("price").optional().isNumeric(),
-
-  body("compare_price")
-    .optional()
-    .isNumeric()
-    .custom((val: number, { req }: any) => {
-      if (req.body.price && val <= req.body.price)
-        throw new Error(t("product:compare_price_greater"));
-      return true;
-    }),
-
-  body("category").optional().isMongoId(),
-  body("brand").optional().isMongoId(),
-
+  idRule("id", "product:id_invalid"),
+  nameRule().optional(),
+  skuRule().optional(),
+  descriptionRule().optional(),
+  priceRule().optional(),
+  categoryRule().optional(),
+  ...optionalRules,
   validatorMiddleware,
 ];
 
-export const deleteProductValidator = [
-  check("id").isMongoId().withMessage(t("product:id_invalid")),
+export const getProductValidator = [
+  idRule("id", "product:id_invalid"),
+  validatorMiddleware,
+];
+export const deleteProductValidator = getProductValidator;
+export const categoryIdValidator = [
+  idRule("categoryId", "product:category_id_invalid"),
+  validatorMiddleware,
+];
+export const brandIdValidator = [
+  idRule("brandId", "product:brand_id_invalid"),
   validatorMiddleware,
 ];

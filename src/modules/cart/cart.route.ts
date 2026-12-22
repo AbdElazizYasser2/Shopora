@@ -1,31 +1,31 @@
 import { Router } from "express";
-import {
-  getCart,
-  addItemToCart,
-  updateCartItemQuantity,
-  removeItemFromCart,
-  clearCart,
-  applyCoupon,
-} from "./cart.controller.ts";
 import { protect } from "../../middlewares/auth.middleware.ts";
 import {
+  addItemToCart,
+  clearCart,
+  getCart,
+  removeItemFromCart,
+  updateCartItemQuantity,
+} from "./cart.controller.ts";
+import {
   addItemToCartValidator,
-  updateCartItemValidator,
   removeCartItemValidator,
-  applyCouponValidator,
+  updateCartItemValidator,
 } from "./cart.validation.ts";
 
 const router = Router();
 
-router.route("/")
-  .get(protect, getCart)
-  .post(protect, addItemToCartValidator, addItemToCart)
-  .delete(protect, clearCart);
+router.use(protect);
 
-router.route("/:itemId")
-  .put(protect, updateCartItemValidator, updateCartItemQuantity)
-  .delete(protect, removeCartItemValidator, removeItemFromCart);
+router
+  .route("/")
+  .get(getCart)
+  .post(addItemToCartValidator, addItemToCart)
+  .delete(clearCart);
 
-router.post("/apply-coupon", protect, applyCouponValidator, applyCoupon);
+router
+  .route("/:itemId")
+  .put(updateCartItemValidator, updateCartItemQuantity)
+  .delete(removeCartItemValidator, removeItemFromCart);
 
 export default router;

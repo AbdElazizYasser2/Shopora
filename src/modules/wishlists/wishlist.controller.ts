@@ -1,39 +1,35 @@
-import asyncHandler from 'express-async-handler';
 import { Request, Response } from "express";
-import * as WishlistService from './wishlist.service.ts';
 import sendResponse from "../../utils/sendResponse.ts";
-import { t } from "../../utils/translate.ts";
+import * as WishlistService from "./wishlist.service.ts";
 
-export const getWishlist = asyncHandler(
-  async (req: Request, res: Response) => {
-    const wishlist = await WishlistService.getWishlist(req.user!._id.toString());
-    sendResponse(res, 200, t("wishlist:fetched"), wishlist);
-  }
-);
+const userId = (req: Request) => req.user!._id.toString();
+const productId = (req: Request) => req.params.productId as string;
 
-export const addProductToWishlist = asyncHandler(
-  async (req: Request, res: Response) => {
-    const wishlist = await WishlistService.addProductToWishlist(
-      req.user!._id.toString(),
-      req.params.productId as string
-    );
-    sendResponse(res, 200, t("wishlist:product_added"), wishlist);
-  }
-);
+export const getWishlist = async (req: Request, res: Response) => {
+  const wishlist = await WishlistService.getWishlist(userId(req));
+  sendResponse(res, 200, req.t("wishlist:fetched"), wishlist);
+};
 
-export const removeProductFromWishlist = asyncHandler(
-  async (req: Request, res: Response) => {
-    const wishlist = await WishlistService.removeProductFromWishlist(
-      req.user!._id.toString(),
-      req.params.productId as string
-    );
-    sendResponse(res, 200, t("wishlist:product_removed"), wishlist);
-  }
-);
+export const addProductToWishlist = async (req: Request, res: Response) => {
+  const wishlist = await WishlistService.addProductToWishlist(
+    userId(req),
+    productId(req),
+  );
+  sendResponse(res, 200, req.t("wishlist:product_added"), wishlist);
+};
 
-export const clearWishlist = asyncHandler(
-  async (req: Request, res: Response) => {
-    await WishlistService.clearWishlist(req.user!._id.toString());
-    sendResponse(res, 204, t("wishlist:cleared"));
-  }
-);
+export const removeProductFromWishlist = async (
+  req: Request,
+  res: Response,
+) => {
+  const wishlist = await WishlistService.removeProductFromWishlist(
+    userId(req),
+    productId(req),
+  );
+  sendResponse(res, 200, req.t("wishlist:product_removed"), wishlist);
+};
+
+export const clearWishlist = async (req: Request, res: Response) => {
+  await WishlistService.clearWishlist(userId(req));
+  sendResponse(res, 200, req.t("wishlist:cleared"));
+};

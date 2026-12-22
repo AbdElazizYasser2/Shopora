@@ -1,114 +1,93 @@
-import { body, check } from "express-validator";
+import { body, Meta, param } from "express-validator";
 import validatorMiddleware from "../../middlewares/validation.middleware.ts";
 import User from "./user.model.ts";
-import { t } from "../../utils/translate.ts";
 
-export const createUserValidator = [
-  check("first_name")
-    .notEmpty().withMessage(t("validation:first_name_required"))
+const msg =
+  (key: string) =>
+  (_: unknown, { req }: Meta) =>
+    (req as any).t(`validation:${key}`);
+const idRule = param("id").isMongoId().withMessage(msg("mongo_id_invalid"));
+
+const nameRule = (field: string) =>
+  body(field)
+    .isString()
+    .bail()
     .trim()
-    .isLength({ min: 2 }).withMessage(t("validation:first_name_too_short")),
+    .isLength({ min: 2 })
+    .withMessage(msg(`${field}_too_short`));
 
-  check("last_name")
-    .notEmpty().withMessage(t("validation:last_name_required"))
-    .trim()
-    .isLength({ min: 2 }).withMessage(t("validation:last_name_too_short")),
-
-  check("email")
-    .notEmpty().withMessage(t("validation:email_required"))
-    .isEmail().withMessage(t("validation:email_invalid"))
-    .custom(async (val: string) => {
-      const user = await User.findOne({ email: val });
-      if (user) 
-        throw new Error(t("validation:email_in_use"));
+const emailRule = () =>
+  body("email")
+    .isEmail()
+    .withMessage(msg("email_invalid"))
+    .bail()
+    .custom(async (val: string, { req }) => {
+      const user = await User.findOne({ email: val.toLowerCase() });
+      if (user && user.id !== req.params?.id)
+        throw new Error((req as any).t("validation:email_in_use"));
       return true;
-    }),
+    });
 
-  check("password")
-    .notEmpty().withMessage(t("validation:password_required"))
-    .isLength({ min: 8 }).withMessage(t("validation:password_too_short")),
-
-  check("passwordConfirm")
-    .notEmpty().withMessage(t("validation:password_confirm_required"))
-    .custom((val: string, { req }: any) => {
-      if (val !== req.body.password)
-        throw new Error(t("validation:password_confirm_mismatch"));
-      return true;
-    }),
-
-  check("phone")
-    .optional()
-    .isMobilePhone(["ar-EG", "ar-SA", "ar-KW"])
-    .withMessage(t("validation:phone_invalid")),
-
-  check("role")
-    .optional()
-    .isIn(["customer", "vendor"])
-    .withMessage(t("validation:role_invalid")),
-
-  check("gender")
-    .optional()
-    .isIn(["male", "female"])
-    .withMessage(t("validation:gender_invalid")),
-
-  validatorMiddleware,
+const passwordRules = [
+  body("password")
+    .isString()
+    .withMessage(msg("password_required"))
+    .bail()
+    .isLength({ min: 8 })
+    .withMessage(msg("password_too_short")),
+  body("passwordConfirm").custom((val, { req }) => {
+    if (val !== req.body.password) {
+      throw new Error((req as any).t("validation:password_confirm_mismatch"));
+    }
+    return true;
+  }),
 ];
 
-export const getUserValidator = [
-  check("id").isMongoId().withMessage(t("validation:mongo_id_invalid")),
+const optionalRules = [
+  body("phone")
+    .optional()
+    .isMobilePhone(["ar-EG", "ar-SA", "ar-KW"])
+    .withMessage(msg("phone_invalid")),
+  body("role")
+    .optional()
+    .isIn(["customer", "vendor"])
+    .withMessage(msg("role_invalid")),
+  body("gender")
+    .optional()
+    .isIn(["male", "female"])
+    .withMessage(msg("gender_invalid")),
+  body("status")
+    .optional()
+    .isIn(["active", "inactive", "pending", "banned"])
+    .withMessage(msg("status_invalid")),
+  body("birth_date").optional().isISO8601(),
+];
+
+export const createUserValidator = [
+  body("first_name").notEmpty().withMessage(msg("first_name_required")),
+  body("last_name").notEmpty().withMessage(msg("last_name_required")),
+  body("email").notEmpty().withMessage(msg("email_required")),
+  nameRule("first_name"),
+  nameRule("last_name"),
+  emailRule(),
+  ...passwordRules,
+  ...optionalRules,
   validatorMiddleware,
 ];
 
 export const updateUserValidator = [
-  check("id").isMongoId().withMessage(t("validation:mongo_id_invalid")),
-
-  body("first_name").optional().trim(),
-  body("last_name").optional().trim(),
-
-  body("email")
-    .optional()
-    .isEmail().withMessage(t("validation:email_invalid"))
-    .custom(async (val: string, { req }: any) => {
-      const user = await User.findOne({ email: val });
-      if (user && user._id.toString() !== req.params?.id)
-        throw new Error(t("validation:email_in_use"));
-      return true;
-    }),
-
-  check("phone")
-    .optional()
-    .isMobilePhone(["ar-EG", "ar-SA", "ar-KW"])
-    .withMessage(t("validation:phone_invalid")),
-
-  check("status")
-    .optional()
-    .isIn(["active", "inactive", "pending", "banned"])
-    .withMessage(t("validation:status_invalid")),
-
+  idRule,
+  nameRule("first_name").optional(),
+  nameRule("last_name").optional(),
+  emailRule().optional(),
+  ...optionalRules,
   validatorMiddleware,
 ];
 
 export const changeUserPasswordValidator = [
-  check("id").isMongoId().withMessage(t("validation:mongo_id_invalid")),
-
-  body("currentPassword")
-    .notEmpty().withMessage(t("validation:password_current_required")),
-
-  body("passwordConfirm")
-    .notEmpty().withMessage(t("validation:password_confirm_required")),
-
-  body("password")
-    .notEmpty().withMessage(t("validation:password_new_required"))
-    .custom(async (val: string, { req }: any) => {
-      if (val !== req.body.passwordConfirm)
-        throw new Error(t("validation:password_confirm_incorrect"));
-      return true;
-    }),
-
+  idRule,
+  ...passwordRules,
   validatorMiddleware,
 ];
-
-export const deleteUserValidator = [
-  check("id").isMongoId().withMessage(t("validation:mongo_id_invalid")),
-  validatorMiddleware,
-];
+export const getUserValidator = [idRule, validatorMiddleware];
+export const deleteUserValidator = [idRule, validatorMiddleware];

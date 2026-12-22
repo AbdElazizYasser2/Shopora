@@ -1,53 +1,43 @@
-import asyncHandler from "express-async-handler";
 import { Request, Response } from "express";
-import * as AddressService from "./address.service.ts";
 import sendResponse from "../../utils/sendResponse.ts";
-import { t } from "../../utils/translate.ts";
+import * as AddressService from "./address.service.ts";
 
-export const getAllAddresses = asyncHandler(
-  async (req: Request, res: Response) => {
-    const result = await AddressService.getAllAddresses(req.user!._id.toString());
-    sendResponse(res, 200, t("address:all_fetched"), result);
-  }
-);
+const userId = (req: Request) => req.user!._id.toString();
+const paramId = (req: Request) => req.params.id as string;
 
-export const getAddressById = asyncHandler(
-  async (req: Request, res: Response) => {
-    const address = await AddressService.getAddressById(
-      req.params.id as string,
-      req.user!._id.toString()
-    );
-    sendResponse(res, 200, t("address:fetched"), address);
-  }
-);
+export const getAllAddresses = async (req: Request, res: Response) => {
+  const result = await AddressService.getAllAddresses(req.query);
+  sendResponse(res, 200, req.t("address:all_fetched"), result);
+};
 
-export const createAddress = asyncHandler(
-  async (req: Request, res: Response) => {
-    const address = await AddressService.createAddress(
-      req.user!._id.toString(),
-      req.body
-    );
-    sendResponse(res, 201, t("address:created"), address);
-  }
-);
+export const getMyAddresses = async (req: Request, res: Response) => {
+  const result = await AddressService.getMyAddresses(userId(req));
+  sendResponse(res, 200, req.t("address:all_fetched"), result);
+};
 
-export const updateAddress = asyncHandler(
-  async (req: Request, res: Response) => {
-    const address = await AddressService.updateAddress(
-      req.params.id as string,
-      req.user!._id.toString(),
-      req.body
-    );
-    sendResponse(res, 200, t("address:updated"), address);
-  }
-);
+export const getAddressById = async (req: Request, res: Response) => {
+  const address = await AddressService.getAddressById(
+    paramId(req),
+    userId(req),
+  );
+  sendResponse(res, 200, req.t("address:fetched"), address);
+};
 
-export const deleteAddress = asyncHandler(
-  async (req: Request, res: Response) => {
-    await AddressService.deleteAddress(
-      req.params.id as string,
-      req.user!._id.toString()
-    );
-    sendResponse(res, 204, t("address:deleted"));
-  }
-);
+export const createAddress = async (req: Request, res: Response) => {
+  const address = await AddressService.createAddress(userId(req), req.body);
+  sendResponse(res, 201, req.t("address:created"), address);
+};
+
+export const updateAddress = async (req: Request, res: Response) => {
+  const address = await AddressService.updateAddress(
+    paramId(req),
+    userId(req),
+    req.body,
+  );
+  sendResponse(res, 200, req.t("address:updated"), address);
+};
+
+export const deleteAddress = async (req: Request, res: Response) => {
+  await AddressService.deleteAddress(paramId(req), userId(req));
+  sendResponse(res, 200, req.t("address:deleted"));
+};

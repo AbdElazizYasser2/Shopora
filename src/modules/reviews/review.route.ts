@@ -1,33 +1,39 @@
 import { Router } from "express";
+import { protect, restrictTo } from "../../middlewares/auth.middleware.ts";
 import {
+  createReview,
+  deleteReview,
   getAllReviews,
   getProductReviews,
   getReviewById,
-  createReview,
   updateReview,
-  deleteReview,
 } from "./review.controller.ts";
-
-import { protect, restrictTo } from "../../middlewares/auth.middleware.ts";
-
 import {
   createReviewValidator,
-  getReviewValidator,
-  updateReviewValidator,
   deleteReviewValidator,
+  getReviewValidator,
+  productReviewsValidator,
+  updateReviewValidator,
 } from "./review.validation.ts";
 
 const router = Router();
 
-router.route("/")
+router
+  .route("/")
   .get(protect, restrictTo("admin"), getAllReviews)
   .post(protect, restrictTo("customer"), createReviewValidator, createReview);
 
-router.get("/product/:productId", getProductReviews);
+router.get("/product/:productId", productReviewsValidator, getProductReviews);
 
-router.route("/:id")
+router
+  .route("/:id")
   .get(getReviewValidator, getReviewById)
   .put(protect, restrictTo("customer"), updateReviewValidator, updateReview)
-  .delete(protect, restrictTo("customer", "admin"), deleteReviewValidator, deleteReview);
+  .delete(
+    protect,
+    restrictTo("customer", "admin"),
+    deleteReviewValidator,
+    deleteReview,
+  );
 
 export default router;

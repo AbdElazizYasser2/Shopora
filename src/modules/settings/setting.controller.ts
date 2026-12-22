@@ -1,47 +1,47 @@
-import asyncHandler from "express-async-handler";
 import { Request, Response } from "express";
-import * as SettingsService from "./setting.service.ts";
 import sendResponse from "../../utils/sendResponse.ts";
-import { t } from "../../utils/translate.ts";
+import * as SettingsService from "./setting.service.ts";
 
-export const getUserSettings = asyncHandler(
-  async (req: Request, res: Response) => {
-    const settings = await SettingsService.getUserSettings(req.user!._id.toString());
-    sendResponse(res, 200, t("setting:fetched"), settings);
-  }
-);
+const userId = (req: Request) => req.user!._id.toString();
 
-export const updateUserSettings = asyncHandler(
-  async (req: Request, res: Response) => {
-    const settings = await SettingsService.updateUserSettings(req.user!._id.toString(), req.body);
-    sendResponse(res, 200, t("setting:updated"), settings);
-  }
-);
+export const getUserSettings = async (req: Request, res: Response) => {
+  const settings = await SettingsService.getUserSettings(userId(req));
+  sendResponse(res, 200, req.t("setting:fetched"), settings);
+};
 
-export const updateLanguage = asyncHandler(
-  async (req: Request, res: Response) => {
-    const settings = await SettingsService.updateLanguage(req.user!._id.toString(), req.body.language);
-    sendResponse(res, 200, t("setting:language_updated"), settings);
-  }
-);
+export const updateUserSettings = async (req: Request, res: Response) => {
+  const settings = await SettingsService.updateUserSettings(
+    userId(req),
+    req.body ?? {},
+  );
+  sendResponse(res, 200, req.t("setting:updated"), settings);
+};
 
-export const updateCurrency = asyncHandler(
-  async (req: Request, res: Response) => {
-    const settings = await SettingsService.updateCurrency(req.user!._id.toString(), req.body.currency);
-    sendResponse(res, 200, t("setting:currency_updated"), settings);
-  }
-);
+export const updateLanguage = async (req: Request, res: Response) => {
+  const settings = await SettingsService.updateLanguage(
+    userId(req),
+    req.body.language,
+  );
+  sendResponse(res, 200, req.t("setting:language_updated"), settings);
+};
 
-export const updateNotifications = asyncHandler(
-  async (req: Request, res: Response) => {
-    const settings = await SettingsService.updateNotifications(req.user!._id.toString(), req.body);
-    sendResponse(res, 200, t("setting:notifications_updated"), settings);
-  }
-);
+export const updateCurrency = async (req: Request, res: Response) => {
+  const settings = await SettingsService.updateCurrency(
+    userId(req),
+    req.body.currency,
+  );
+  sendResponse(res, 200, req.t("setting:currency_updated"), settings);
+};
 
-export const resetSettings = asyncHandler(
-  async (req: Request, res: Response) => {
-    const settings = await SettingsService.resetSettings(req.user!._id.toString());
-    sendResponse(res, 200, t("setting:reset"), settings);
-  }
-);
+export const updateNotifications = async (req: Request, res: Response) => {
+  const settings = await SettingsService.updateNotifications(
+    userId(req),
+    req.body ?? {},
+  );
+  sendResponse(res, 200, req.t("setting:notifications_updated"), settings);
+};
+
+export const resetSettings = async (req: Request, res: Response) => {
+  const settings = await SettingsService.resetSettings(userId(req));
+  sendResponse(res, 200, req.t("setting:reset"), settings);
+};

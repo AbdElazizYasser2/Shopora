@@ -1,36 +1,41 @@
 import { Router } from "express";
+import { protect, restrictTo } from "../../middlewares/auth.middleware.ts";
+import upload from "../../middlewares/upload.middleware.ts";
 import {
+  changeUserPassword,
+  createUser,
+  deleteUser,
   getAllUsers,
   getUserById,
-  createUser,
   updateUser,
-  changeUserPassword,
-  deleteUser,
 } from "./user.controller.ts";
-
-import { protect, restrictTo } from "../../middlewares/auth.middleware.ts";
-
 import {
+  changeUserPasswordValidator,
   createUserValidator,
+  deleteUserValidator,
   getUserValidator,
   updateUserValidator,
-  changeUserPasswordValidator,
-  deleteUserValidator,
-} from './user.validation.ts';
+} from "./user.validation.ts";
 
 const router = Router();
 
-router.use(protect, restrictTo('admin'));
+router.use(protect, restrictTo("admin"));
 
-router.route("/")
+router
+  .route("/")
   .get(getAllUsers)
-  .post(createUserValidator, createUser);
+  .post(upload.single("avatar"), createUserValidator, createUser);
 
-router.route("/:id")
+router
+  .route("/:id")
   .get(getUserValidator, getUserById)
-  .put(updateUserValidator, updateUser)
+  .put(upload.single("avatar"), updateUserValidator, updateUser)
   .delete(deleteUserValidator, deleteUser);
 
-router.put("/:id/change-password", changeUserPasswordValidator, changeUserPassword);
+router.put(
+  "/:id/change-password",
+  changeUserPasswordValidator,
+  changeUserPassword,
+);
 
 export default router;

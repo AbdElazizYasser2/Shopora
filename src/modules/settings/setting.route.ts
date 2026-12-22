@@ -1,26 +1,32 @@
 import { Router } from "express";
-import {
-  getUserSettings,
-  updateUserSettings,
-  updateLanguage,
-  updateCurrency,
-  updateNotifications,
-  resetSettings,
-} from "./setting.controller.ts";
 import { protect } from "../../middlewares/auth.middleware.ts";
 import {
-  updateSettingsValidator,
-  updateLanguageValidator,
+  getUserSettings,
+  resetSettings,
+  updateCurrency,
+  updateLanguage,
+  updateNotifications,
+  updateUserSettings,
+} from "./setting.controller.ts";
+import {
   updateCurrencyValidator,
+  updateLanguageValidator,
+  updateNotificationsValidator,
+  updateSettingsValidator,
 } from "./setting.validation.ts";
 
 const router = Router();
 
-router.get("/", protect, getUserSettings);
-router.put("/", protect, updateSettingsValidator, updateUserSettings);
-router.put("/language", protect, updateLanguageValidator, updateLanguage);
-router.put("/currency", protect, updateCurrencyValidator, updateCurrency);
-router.put("/notifications", protect, updateNotifications);
-router.post("/reset", protect, resetSettings);
+router.use(protect);
+
+router
+  .route("/")
+  .get(getUserSettings)
+  .put(updateSettingsValidator, updateUserSettings);
+
+router.put("/language", updateLanguageValidator, updateLanguage);
+router.put("/currency", updateCurrencyValidator, updateCurrency);
+router.put("/notifications", updateNotificationsValidator, updateNotifications);
+router.post("/reset", resetSettings);
 
 export default router;

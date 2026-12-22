@@ -1,19 +1,42 @@
-import Coupon from "./coupon.model.ts";
-import { ICoupon } from "./coupon.interface.ts";
+import { COUPON_TYPES } from "../../constants/coupon.ts";
 import ApiError from "../../utils/ApiError.ts";
 import ApiFeatures, { QueryString } from "../../utils/ApiFeatures.ts";
-import { COUPON_TYPES } from "../../constants/coupon.ts";
-import { t } from "../../utils/translate.ts";
+import Cart from "../cart/cart.model.ts";
+import { ICoupon } from "./coupon.interface.ts";
+import Coupon from "./coupon.model.ts";
+
+const FIELDS = [
+  "name",
+  "type",
+  "discount",
+  "start_at",
+  "expire_at",
+  "is_active",
+];
+const round = (n: number) => Math.round(n * 100) / 100;
+
+const pickFields = (body: Record<string, unknown>) =>
+  Object.fromEntries(
+    FIELDS.filter((f) => body[f] !== undefined).map((f) => [f, body[f]]),
+  );
+
+const checkRules = (coupon: ICoupon) => {
+  if (coupon.type === COUPON_TYPES.PERCENTAGE && coupon.discount > 100) {
+    throw new ApiError("coupon:discount_percentage", 400);
+  }
+  if (coupon.expire_at <= coupon.start_at) {
+    throw new ApiError("coupon:expire_at_after", 400);
+  }
+};
 
 export const getAllCoupons = async (queryString: QueryString) => {
-  const totalDocs = await Coupon.countDocuments({ is_deleted: false });
-  const features = new ApiFeatures<ICoupon>(Coupon.find({ is_deleted: false }), queryString)
-    .filter()
-    .sort()
-    .limitFields()
-    .paginate(totalDocs);
+  const features = new ApiFeatures<ICoupon>(Coupon.find(), queryString)
+    .filter(["type", "is_active"])
+    .search(["name"]);
 
-  const coupons = await features.query;
+  const total = await features.query.clone().countDocuments();
+  const coupons = await features.sort().limitFields().paginate(total).query;
+
   return {
     results: coupons.length,
     pagination: features.paginationResult,
@@ -22,64 +45,62 @@ export const getAllCoupons = async (queryString: QueryString) => {
 };
 
 export const getCouponById = async (id: string) => {
-  const coupon = await Coupon.findOne({ _id: id, is_deleted: false });
-  if (!coupon) 
-    throw new ApiError(t("coupon:not_found", { id }), 404);
+  const coupon = await Coupon.findById(id);
+  if (!coupon) throw new ApiError("coupon:not_found", 404, { id });
   return coupon;
 };
 
-export const createCoupon = async (data: Partial<ICoupon>) => {
-  const coupon = await Coupon.create(data);
-  return coupon;
+export const createCoupon = async (body: Record<string, unknown>) => {
+  const coupon = new Coupon(pickFields(body));
+  await coupon.validate();
+  checkRules(coupon);
+  return coupon.save();
 };
 
-export const updateCoupon = async (id: string, data: Partial<ICoupon>) => {
-  const coupon = await Coupon.findOneAndUpdate(
-    { _id: id, is_deleted: false },
-    data,
-    { new: true }
-  );
-  if (!coupon) 
-    throw new ApiError(t("coupon:not_found", { id }), 404);
-  return coupon;
+export const updateCoupon = async (
+  id: string,
+  body: Record<string, unknown>,
+) => {
+  const coupon = await getCouponById(id);
+  coupon.set(pickFields(body));
+  await coupon.validate();
+  checkRules(coupon);
+  return coupon.save();
 };
 
 export const deleteCoupon = async (id: string) => {
-  const coupon = await Coupon.findOneAndUpdate(
-    { _id: id, is_deleted: false },
-    { is_deleted: true },
-    { new: true }
-  );
-  if (!coupon) 
-    throw new ApiError(t("coupon:not_found", { id }), 404);
+  const coupon = await getCouponById(id);
+  coupon.is_deleted = true;
+  await coupon.save();
 };
 
-export const applyCoupon = async (code: string, totalPrice: number) => {
+export const calculateDiscount = async (code: string, subtotal: number) => {
+  const now = new Date();
   const coupon = await Coupon.findOne({
-    name: code.toUpperCase(),
+    name: code.trim().toUpperCase(),
     is_active: true,
-    is_deleted: false,
-    start_at: { $lte: new Date() },
-    expire_at: { $gte: new Date() },
+    start_at: { $lte: now },
+    expire_at: { $gte: now },
   });
+  if (!coupon) throw new ApiError("coupon:invalid", 400);
 
-  if (!coupon) 
-    throw new ApiError(t("coupon:invalid"), 400);
+  const discount =
+    coupon.type === COUPON_TYPES.PERCENTAGE
+      ? round((subtotal * coupon.discount) / 100)
+      : coupon.discount;
+  if (discount >= subtotal) throw new ApiError("coupon:discount_exceeds", 400);
 
-  let discount = 0;
-  if (coupon.type === COUPON_TYPES.PERCENTAGE) {
-    discount = Math.round(((totalPrice * coupon.discount) / 100) * 100) / 100;
-  } else {
-    discount = coupon.discount;
-  }
+  return { coupon, discount };
+};
 
-  if (discount >= totalPrice)
-    throw new ApiError(t("coupon:discount_exceeds"), 400);
+export const applyCoupon = async (userId: string, code: string) => {
+  const cart = await Cart.findOne({ user: userId });
+  if (!cart || !cart.cartItems.length)
+    throw new ApiError("cart:cart_empty", 400);
 
-  await Coupon.findByIdAndUpdate(coupon._id, { $inc: { used_count: 1 } });
+  const { discount } = await calculateDiscount(code, cart.totalCartPrice);
+  cart.totalPriceAfterDiscount = round(cart.totalCartPrice - discount);
+  await cart.save();
 
-  return {
-    discount,
-    totalAfterDiscount: Math.round((totalPrice - discount) * 100) / 100,
-  };
+  return { discount, totalAfterDiscount: cart.totalPriceAfterDiscount };
 };

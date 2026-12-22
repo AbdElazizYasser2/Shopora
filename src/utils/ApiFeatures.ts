@@ -1,13 +1,6 @@
-import { Query, Document } from "mongoose";
+import { Document, Query } from "mongoose";
 
-export interface QueryString {
-  page?: string;
-  limit?: string;
-  sort?: string;
-  fields?: string;
-  keyword?: string;
-  [key: string]: string | undefined;
-}
+export type QueryString = Record<string, unknown>;
 
 export interface PaginationResult {
   totalDocs: number;
@@ -27,68 +20,71 @@ class ApiFeatures<T extends Document> {
     this.queryString = queryString;
   }
 
-  filter(): this {
-    const queryObj: Record<string, unknown> = { ...this.queryString };
-    const excludedFields = ["page", "limit", "sort", "fields", "keyword"];
-    excludedFields.forEach((field) => delete queryObj[field]);
+  private getString(key: string): string | undefined {
+    const value = this.queryString[key];
+    return typeof value === "string" ? value : undefined;
+  }
 
-    let queryStr = JSON.stringify(queryObj);
-    queryStr = queryStr.replace(
-      /\b(gte|gt|lte|lt)\b/g,
-      (match) => `$${match}`
-    );
+  filter(allowed: string[]): this {
+    const filter: Record<string, unknown> = {};
 
-    this.query = this.query.find(JSON.parse(queryStr));
+    for (const field of allowed) {
+      const value = this.queryString[field];
+
+      if (typeof value === "string") {
+        filter[field] = value;
+      } else if (value && typeof value === "object") {
+        const range: Record<string, string> = {};
+        for (const op of ["gt", "gte", "lt", "lte"]) {
+          const v = (value as Record<string, unknown>)[op];
+          if (typeof v === "string") range[`$${op}`] = v;
+        }
+        if (Object.keys(range).length) filter[field] = range;
+      }
+    }
+
+    this.query = this.query.find(filter);
+    return this;
+  }
+
+  search(fields: string[]): this {
+    const keyword = this.getString("keyword");
+    if (keyword) {
+      const safe = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      this.query = this.query.find({
+        $or: fields.map((f) => ({ [f]: { $regex: safe, $options: "i" } })),
+      });
+    }
     return this;
   }
 
   sort(): this {
-    if (this.queryString.sort) {
-      const sortBy = this.queryString.sort.split(",").join(" ");
-      this.query = this.query.sort(sortBy);
-    } else {
-      this.query = this.query.sort("-createdAt");
-    }
+    const sortBy = this.getString("sort")?.split(",").join(" ");
+    this.query = this.query.sort(sortBy || "-createdAt");
     return this;
   }
 
   limitFields(): this {
-    if (this.queryString.fields) {
-      const fields = this.queryString.fields.split(",").join(" ");
-      this.query = this.query.select(fields);
-    }
-    return this;
-  }
+    const fields = this.getString("fields")
+      ?.split(",")
+      .filter((f) => {
+        if (!f || f.startsWith("+") || f.startsWith("-")) return false;
+        return this.query.model.schema.path(f)?.options.select !== false;
+      });
 
-  search(modelName: string): this {
-    if (this.queryString.keyword) {
-      let searchQuery: Record<string, unknown> = {};
-
-      if (modelName === "Product") {
-        searchQuery = {
-          $or: [
-            { name: { $regex: this.queryString.keyword, $options: "i" } },
-            { description: { $regex: this.queryString.keyword, $options: "i" } },
-          ],
-        };
-      } else {
-        searchQuery = {
-          name: { $regex: this.queryString.keyword, $options: "i" },
-        };
-      }
-
-      this.query = this.query.find(searchQuery);
-    }
+    if (fields?.length) this.query = this.query.select(fields.join(" "));
     return this;
   }
 
   paginate(totalDocs: number): this {
-    const page = Number(this.queryString.page) || 1;
-    const limit = Number(this.queryString.limit) || 10;
-    const skip = (page - 1) * limit;
+    const page = Math.max(Math.floor(Number(this.queryString.page)) || 1, 1);
+    const limit = Math.min(
+      Math.max(Math.floor(Number(this.queryString.limit)) || 10, 1),
+      100,
+    );
     const totalPages = Math.ceil(totalDocs / limit);
 
-    this.query = this.query.skip(skip).limit(limit);
+    this.query = this.query.skip((page - 1) * limit).limit(limit);
 
     this.paginationResult = {
       totalDocs,

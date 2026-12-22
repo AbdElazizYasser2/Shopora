@@ -1,19 +1,26 @@
-import Transaction from "./payment.model.ts";
-import { ITransaction } from "./payment.interface.ts";
+import crypto from "crypto";
+import { PAYMENT_STATUS } from "../../constants/payment.ts";
 import ApiError from "../../utils/ApiError.ts";
 import ApiFeatures, { QueryString } from "../../utils/ApiFeatures.ts";
-import { PAYMENT_STATUS } from "../../constants/payment.ts";
-import { t } from "../../utils/translate.ts";
+import Order from "../orders/order.model.ts";
+import { ITransaction } from "./payment.interface.ts";
+import Transaction from "./payment.model.ts";
 
-export const getAllTransactions = async (queryString: QueryString) => {
-  const totalDocs = await Transaction.countDocuments();
-  const features = new ApiFeatures<ITransaction>(Transaction.find(), queryString)
-    .filter()
-    .sort()
-    .limitFields()
-    .paginate(totalDocs);
+const FILTERS = ["status", "payment_method", "order", "amount"];
 
-  const transactions = await features.query;
+const listTransactions = async (
+  queryString: QueryString,
+  base: Record<string, string> = {},
+) => {
+  const features = new ApiFeatures<ITransaction>(
+    Transaction.find(base),
+    queryString,
+  ).filter(base.user ? FILTERS : [...FILTERS, "user"]);
+
+  const total = await features.query.clone().countDocuments();
+  const transactions = await features.sort().limitFields().paginate(total)
+    .query;
+
   return {
     results: transactions.length,
     pagination: features.paginationResult,
@@ -21,60 +28,111 @@ export const getAllTransactions = async (queryString: QueryString) => {
   };
 };
 
-export const getUserTransactions = async (userId: string, queryString: QueryString) => {
-  const totalDocs = await Transaction.countDocuments({ user: userId });
-  const features = new ApiFeatures<ITransaction>(Transaction.find({ user: userId }), queryString)
-    .filter()
-    .sort()
-    .limitFields()
-    .paginate(totalDocs);
+export const getAllTransactions = (query: QueryString) =>
+  listTransactions(query);
 
-  const transactions = await features.query;
-  return {
-    results: transactions.length,
-    pagination: features.paginationResult,
-    data: transactions,
-  };
-};
+export const getUserTransactions = (userId: string, query: QueryString) =>
+  listTransactions(query, { user: userId });
 
-export const getTransactionById = async (id: string) => {
-  const transaction = await Transaction.findById(id)
+export const getTransactionById = async (
+  id: string,
+  userId: string,
+  isAdmin: boolean,
+) => {
+  const transaction = await Transaction.findOne({
+    _id: id,
+    ...(!isAdmin && { user: userId }),
+  })
     .populate("order")
     .populate("user", "first_name last_name email");
-  if (!transaction)
-    throw new ApiError(t("payment:not_found", { id }), 404);
+  if (!transaction) throw new ApiError("payment:not_found", 404, { id });
   return transaction;
 };
 
-export const createTransaction = async (data: Partial<ITransaction>) => {
-  const transaction = await Transaction.create({
-    ...data,
-    transaction_id: `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+export const getOrderTransactions = async (
+  orderId: string,
+  userId: string,
+  isAdmin: boolean,
+) => {
+  const transactions = await Transaction.find({
+    order: orderId,
+    ...(!isAdmin && { user: userId }),
   });
-  return transaction;
+  return { results: transactions.length, data: transactions };
+};
+
+export const createTransaction = async (data: {
+  order: string;
+  payment_method: ITransaction["payment_method"];
+}) => {
+  const order = await Order.findById(data.order);
+  if (!order) throw new ApiError("order:not_found", 404, { id: data.order });
+
+  if (order.payment_status === "paid")
+    throw new ApiError("payment:already_paid", 400);
+  if (["cancelled", "failed"].includes(order.status)) {
+    throw new ApiError("payment:order_not_payable", 400);
+  }
+
+  return Transaction.create({
+    order: order._id,
+    user: (order.user as any)?._id ?? order.user,
+    payment_method: data.payment_method,
+    amount: order.total,
+    currency: order.currency,
+    transaction_id: `TXN-${crypto.randomUUID()}`,
+  });
 };
 
 export const updateTransactionStatus = async (
   id: string,
   status: ITransaction["status"],
-  payment_result?: ITransaction["payment_result"]
+  payment_result?: ITransaction["payment_result"],
 ) => {
-  const updateData: Partial<ITransaction> = { status };
+  const transaction = await Transaction.findById(id);
+  if (!transaction) throw new ApiError("payment:not_found", 404, { id });
 
-  if (status === PAYMENT_STATUS.SUCCESS) updateData.paid_at = new Date();
-  if (status === PAYMENT_STATUS.REFUNDED) updateData.refunded_at = new Date();
-  if (payment_result) updateData.payment_result = payment_result;
+  const current = transaction.status;
+  const isRefund = status === PAYMENT_STATUS.REFUNDED;
 
-  const transaction = await Transaction.findByIdAndUpdate(id, updateData, { new: true });
-  if (!transaction)
-    throw new ApiError(t("payment:not_found", { id }), 404);
+  if (
+    current === PAYMENT_STATUS.REFUNDED ||
+    (current === PAYMENT_STATUS.SUCCESS && !isRefund) ||
+    (current !== PAYMENT_STATUS.SUCCESS && isRefund)
+  ) {
+    throw new ApiError("payment:status_invalid", 400);
+  }
+
+  transaction.status = status;
+  if (payment_result) transaction.payment_result = payment_result;
+  if (status === PAYMENT_STATUS.SUCCESS) transaction.paid_at = new Date();
+  if (isRefund) transaction.refunded_at = new Date();
+  await transaction.save();
+
+  const orderStatus =
+    status === PAYMENT_STATUS.SUCCESS
+      ? "paid"
+      : isRefund
+        ? "refunded"
+        : String(status) === "failed"
+          ? "failed"
+          : undefined;
+
+  if (orderStatus) {
+    await Order.updateOne(
+      {
+        _id: transaction.order,
+        ...(orderStatus === "failed" && { payment_status: { $ne: "paid" } }),
+      },
+      {
+        payment_status: orderStatus,
+        ...(orderStatus === "paid" && {
+          paid_at: new Date(),
+          transaction_id: transaction.transaction_id,
+        }),
+      },
+    );
+  }
+
   return transaction;
-};
-
-export const getOrderTransactions = async (orderId: string) => {
-  const transactions = await Transaction.find({ order: orderId });
-  return {
-    results: transactions.length,
-    data: transactions,
-  };
 };

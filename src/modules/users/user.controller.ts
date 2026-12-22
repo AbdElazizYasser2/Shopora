@@ -1,53 +1,41 @@
-import asyncHandler from "express-async-handler";
 import { Request, Response } from "express";
-import * as UserService from "./user.service.ts";
 import sendResponse from "../../utils/sendResponse.ts";
-import { t } from "../../utils/translate.ts";
+import * as UserService from "./user.service.ts";
 
-export const getAllUsers = asyncHandler(
-  async (req: Request, res: Response) => {
-    const result = await UserService.getAllUsers(req.query as any);
-    sendResponse(res, 200, t("user:all_fetched"), result);
-  }
-);
+const paramId = (req: Request) => req.params.id as string;
+const currentId = (req: Request) => req.user!._id.toString();
 
-export const getUserById = asyncHandler(
-  async (req: Request, res: Response) => {
-    const user = await UserService.getUserById(req.params.id as string);
-    sendResponse(res, 200, t("user:fetched"), user);
-  }
-);
+export const getAllUsers = async (req: Request, res: Response) => {
+  const result = await UserService.getAllUsers(req.query);
+  sendResponse(res, 200, req.t("user:all_fetched"), result);
+};
 
-export const createUser = asyncHandler(
-  async (req: Request, res: Response) => {
-    const user = await UserService.createUser(req.body);
-    sendResponse(res, 201, t("user:created"), user);
-  }
-);
+export const getUserById = async (req: Request, res: Response) => {
+  const user = await UserService.getUserById(paramId(req));
+  sendResponse(res, 200, req.t("user:fetched"), user);
+};
 
-export const updateUser = asyncHandler(
-  async (req: Request, res: Response) => {
-    const user = await UserService.updateUser(
-      req.params.id as string,
-      req.body
-    );
-    sendResponse(res, 200, t("user:updated"), user);
-  }
-);
+export const createUser = async (req: Request, res: Response) => {
+  const user = await UserService.createUser(req.body, req.file);
+  sendResponse(res, 201, req.t("user:created"), user);
+};
 
-export const changeUserPassword = asyncHandler(
-  async (req: Request, res: Response) => {
-    const user = await UserService.changeUserPassword(
-      req.params.id as string,
-      req.body.password
-    );
-    sendResponse(res, 200, t("user:password_changed"), user);
-  }
-);
+export const updateUser = async (req: Request, res: Response) => {
+  const user = await UserService.updateUser(
+    paramId(req),
+    req.body ?? {},
+    currentId(req),
+    req.file,
+  );
+  sendResponse(res, 200, req.t("user:updated"), user);
+};
 
-export const deleteUser = asyncHandler(
-  async (req: Request, res: Response) => {
-    await UserService.deleteUser(req.params.id as string);
-    sendResponse(res, 204, t("user:deleted"));
-  }
-);
+export const changeUserPassword = async (req: Request, res: Response) => {
+  await UserService.changeUserPassword(paramId(req), req.body.password);
+  sendResponse(res, 200, req.t("user:password_changed"));
+};
+
+export const deleteUser = async (req: Request, res: Response) => {
+  await UserService.deleteUser(paramId(req), currentId(req));
+  sendResponse(res, 200, req.t("user:deleted"));
+};

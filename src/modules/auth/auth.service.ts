@@ -1,128 +1,146 @@
-import jwt, { SignOptions } from "jsonwebtoken";
-import crypto from "crypto";
 import bcrypt from "bcryptjs";
-import User from "../users/user.model.ts";
-import { IUser } from "../users/user.interface.ts";
-import ApiError from "../../utils/ApiError.ts";
+import crypto from "crypto";
+import jwt, { SignOptions } from "jsonwebtoken";
 import { USER_STATUS } from "../../constants/auth.ts";
-import { t } from "../../utils/translate.ts";
+import { queueEmail } from "../../queues/email.queue.ts";
+import ApiError from "../../utils/ApiError.ts";
+import { IUser } from "../users/user.interface.ts";
+import User from "../users/user.model.ts";
 
-const generateToken = (id: string): string => {
-  const secret = process.env.JWT_SECRET as string;
-  const options: SignOptions = {
-    expiresIn: (process.env.JWT_EXPIRES_IN || "30d") as SignOptions["expiresIn"],
-  };
-  return jwt.sign({ id }, secret, options);
-};
+type Translate = (key: string, params?: Record<string, unknown>) => string;
 
-const userResponse = (user: IUser) => ({
-  _id: user._id,
-  first_name: user.first_name,
-  last_name: user.last_name,
-  email: user.email,
-  role: user.role as string,
-  status: user.status as string,
+const MAX_ATTEMPTS = 5;
+const hash = (value: string) =>
+  crypto.createHash("sha256").update(value).digest("hex");
+
+const authResponse = (user: IUser) => ({
+  token: jwt.sign(
+    { id: user._id.toString() },
+    process.env.JWT_SECRET as string,
+    {
+      expiresIn: (process.env.JWT_EXPIRES_IN ||
+        "7d") as SignOptions["expiresIn"],
+    },
+  ),
+  user: {
+    _id: user._id,
+    first_name: user.first_name,
+    last_name: user.last_name,
+    email: user.email,
+    role: user.role as string,
+    status: user.status as string,
+  },
 });
 
-export const register = async (data: Partial<IUser>) => {
-  const existingUser = await User.findOne({ email: data.email });
-  if (existingUser) throw new ApiError(t("auth:email_in_use"), 400);
+const assertActive = (user: IUser) => {
+  if (user.status !== USER_STATUS.ACTIVE)
+    throw new ApiError("auth:account_not_active", 403);
+};
 
-  const user = await User.create(data);
-  const token = generateToken(user._id.toString());
-  return { token, user: userResponse(user) };
+export const register = async (data: Record<string, string>) => {
+  const { first_name, last_name, email, password, phone } = data;
+  if (await User.findOne({ email }))
+    throw new ApiError("auth:email_in_use", 400);
+
+  const user = await User.create({
+    first_name,
+    last_name,
+    email,
+    password,
+    phone,
+  });
+  return authResponse(user);
 };
 
 export const login = async (email: string, password: string) => {
   const user = await User.findOne({ email }).select("+password");
-  if (!user) throw new ApiError(t("auth:invalid_credentials"), 401);
-
-  const isCorrect = await bcrypt.compare(password, user.password);
-  if (!isCorrect) throw new ApiError(t("auth:invalid_credentials"), 401);
-
-  if (user.status !== USER_STATUS.ACTIVE)
-    throw new ApiError(t("auth:account_not_active"), 401);
-
-  const token = generateToken(user._id.toString());
-  return { token, user: userResponse(user) };
+  if (!user || !(await bcrypt.compare(password, user.password))) {
+    throw new ApiError("auth:invalid_credentials", 401);
+  }
+  assertActive(user);
+  return authResponse(user);
 };
 
-export const forgotPassword = async (email: string) => {
+export const forgotPassword = async (email: string, t: Translate) => {
   const user = await User.findOne({ email });
-  if (!user) return { message: t("auth:reset_code_sent") };
+  if (!user) return;
 
-  const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
-  const hashedResetCode = crypto
-    .createHash("sha256")
-    .update(resetCode)
-    .digest("hex");
-
-  user.passwordResetCode = hashedResetCode;
+  const code = crypto.randomInt(100000, 1000000).toString();
+  user.passwordResetCode = hash(code);
   user.passwordResetExpires = new Date(Date.now() + 10 * 60 * 1000);
-  user.passwordResetVerified = false;
+  user.passwordResetAttempts = 0;
   await user.save();
 
-  return { message: t("auth:reset_code_sent"), resetCode };
+  try {
+    await queueEmail({
+      email: user.email,
+      subject: t("auth:reset_email_subject"),
+      message: t("auth:reset_email_message", { code }),
+    });
+  } catch (error) {
+    console.error("Failed to queue reset email:", error);
+  }
 };
 
-export const verifyResetCode = async (resetCode: string) => {
-  const hashedResetCode = crypto
-    .createHash("sha256")
-    .update(resetCode)
-    .digest("hex");
+const findByResetCode = async (email: string, code: string) => {
+  const user = await User.findOneAndUpdate(
+    {
+      email,
+      passwordResetExpires: { $gt: new Date() },
+      passwordResetAttempts: { $lt: MAX_ATTEMPTS },
+    },
+    { $inc: { passwordResetAttempts: 1 } },
+    { new: true },
+  ).select("+password +passwordResetCode");
 
-  const user = await User.findOne({
-    passwordResetCode: hashedResetCode,
-    passwordResetExpires: { $gt: new Date() },
-  });
-
-  if (!user) throw new ApiError(t("auth:reset_code_invalid"), 400);
-
-  user.passwordResetVerified = true;
-  await user.save();
-
-  return { message: t("auth:reset_code_verified") };
+  if (!user || user.passwordResetCode !== hash(code)) {
+    throw new ApiError("auth:reset_code_invalid", 400);
+  }
+  return user;
 };
 
-export const resetPassword = async (email: string, newPassword: string) => {
-  const user = await User.findOne({ email }).select("+password");
-  if (!user) throw new ApiError(t("errors:not_found"), 404);
+export const verifyResetCode = async (email: string, code: string) => {
+  await findByResetCode(email, code);
+};
 
-  if (!user.passwordResetVerified)
-    throw new ApiError(t("auth:reset_code_not_verified"), 400);
+export const resetPassword = async (
+  email: string,
+  code: string,
+  newPassword: string,
+) => {
+  const user = await findByResetCode(email, code);
+  assertActive(user);
 
-  const isSamePassword = await bcrypt.compare(newPassword, user.password);
-  if (isSamePassword) throw new ApiError(t("auth:password_same"), 400);
+  if (await bcrypt.compare(newPassword, user.password)) {
+    throw new ApiError("auth:password_same", 400);
+  }
 
   user.password = newPassword;
   user.passwordResetCode = undefined;
   user.passwordResetExpires = undefined;
-  user.passwordResetVerified = false;
   user.passwordChangedAt = new Date();
   await user.save();
 
-  const token = generateToken(user._id.toString());
-  return { token, user: userResponse(user) };
+  return authResponse(user);
 };
 
 export const changePassword = async (
   userId: string,
   currentPassword: string,
-  newPassword: string
+  newPassword: string,
 ) => {
   const user = await User.findById(userId).select("+password");
-  if (!user) throw new ApiError(t("errors:not_found"), 404);
+  if (!user) throw new ApiError("errors:not_found", 404);
 
-  const isCorrect = await bcrypt.compare(currentPassword, user.password);
-  if (!isCorrect) throw new ApiError(t("auth:current_password_incorrect"), 401);
-
-  const isSamePassword = await bcrypt.compare(newPassword, user.password);
-  if (isSamePassword) throw new ApiError(t("auth:password_same"), 400);
+  if (!(await bcrypt.compare(currentPassword, user.password))) {
+    throw new ApiError("auth:current_password_incorrect", 400);
+  }
+  if (currentPassword === newPassword)
+    throw new ApiError("auth:password_same", 400);
 
   user.password = newPassword;
   user.passwordChangedAt = new Date();
   await user.save();
 
-  const token = generateToken(user._id.toString());
-  return { token, user: userResponse(user) };
+  return authResponse(user);
 };

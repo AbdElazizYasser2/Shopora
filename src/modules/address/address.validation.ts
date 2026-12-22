@@ -1,76 +1,63 @@
-import { check, body } from "express-validator";
+import { body, Meta, param } from "express-validator";
 import validatorMiddleware from "../../middlewares/validation.middleware.ts";
-import { t } from "../../utils/translate.ts";
 
-export const createAddressValidator = [
-  check("first_name")
-    .notEmpty().withMessage(t("address:first_name_required"))
-    .trim(),
+const msg =
+  (key: string) =>
+  (_: unknown, { req }: Meta) =>
+    (req as any).t(key);
+const idRule = param("id").isMongoId().withMessage(msg("address:id_invalid"));
 
-  check("last_name")
-    .notEmpty().withMessage(t("address:last_name_required"))
-    .trim(),
-
-  check("email")
-    .optional()
-    .isEmail().withMessage(t("validation:email_invalid")),
-
-  check("phone")
-    .notEmpty().withMessage(t("address:phone_required"))
-    .isMobilePhone(["ar-EG", "ar-SA", "ar-KW"])
-    .withMessage(t("address:phone_invalid")),
-
-  check("address_line1")
-    .notEmpty().withMessage(t("address:address_line1_required")),
-
-  check("city")
-    .notEmpty().withMessage(t("address:city_required")),
-
-  check("postal_code")
-    .notEmpty().withMessage(t("address:postal_code_required")),
-
-  check("type")
-    .optional()
-    .isIn(["shipping", "billing", "both"])
-    .withMessage(t("address:type_invalid")),
-
-  check("is_default")
-    .optional()
-    .isBoolean().withMessage(t("address:is_default_invalid")),
-
-  validatorMiddleware,
+const requiredFields = [
+  "first_name",
+  "last_name",
+  "phone",
+  "address_line1",
+  "city",
+  "postal_code",
 ];
 
-export const getAddressValidator = [
-  check("id").isMongoId().withMessage(t("address:id_invalid")),
+const optionalRules = [
+  body("email")
+    .optional()
+    .isEmail()
+    .withMessage(msg("validation:email_invalid")),
+  body("phone")
+    .optional()
+    .isMobilePhone(["ar-EG", "ar-SA", "ar-KW"])
+    .withMessage(msg("address:phone_invalid")),
+  body("type")
+    .optional()
+    .isIn(["shipping", "billing", "both"])
+    .withMessage(msg("address:type_invalid")),
+  body("is_default")
+    .optional()
+    .isBoolean()
+    .withMessage(msg("address:is_default_invalid")),
+];
+
+export const createAddressValidator = [
+  ...requiredFields.map((field) =>
+    body(field)
+      .trim()
+      .notEmpty()
+      .withMessage(msg(`address:${field}_required`)),
+  ),
+  ...optionalRules,
   validatorMiddleware,
 ];
 
 export const updateAddressValidator = [
-  check("id").isMongoId().withMessage(t("address:id_invalid")),
-
-  body("phone")
-    .optional()
-    .isMobilePhone(["ar-EG", "ar-SA", "ar-KW"])
-    .withMessage(t("address:phone_invalid")),
-
-  body("email")
-    .optional()
-    .isEmail().withMessage(t("validation:email_invalid")),
-
-  body("type")
-    .optional()
-    .isIn(["shipping", "billing", "both"])
-    .withMessage(t("address:type_invalid")),
-
-  body("is_default")
-    .optional()
-    .isBoolean().withMessage(t("address:is_default_invalid")),
-
+  idRule,
+  ...requiredFields.map((field) =>
+    body(field)
+      .optional()
+      .trim()
+      .notEmpty()
+      .withMessage(msg(`address:${field}_required`)),
+  ),
+  ...optionalRules,
   validatorMiddleware,
 ];
 
-export const deleteAddressValidator = [
-  check("id").isMongoId().withMessage(t("address:id_invalid")),
-  validatorMiddleware,
-];
+export const getAddressValidator = [idRule, validatorMiddleware];
+export const deleteAddressValidator = [idRule, validatorMiddleware];

@@ -1,9 +1,8 @@
-import mongoose, { Schema } from "mongoose";
 import bcrypt from "bcryptjs";
-import { IUser, IUserModel } from "./user.interface.ts";
-import { USER_ROLES } from "../../constants/auth.ts";
-import { USER_STATUS } from "../../constants/auth.ts";
+import mongoose, { Schema } from "mongoose";
+import { USER_ROLES, USER_STATUS } from "../../constants/auth.ts";
 import { GENDER_TYPES } from "../../constants/user.ts";
+import { IUser, IUserModel } from "./user.interface.ts";
 
 const userSchema = new Schema<IUser, IUserModel>(
   {
@@ -27,10 +26,7 @@ const userSchema = new Schema<IUser, IUserModel>(
       required: [true, "Email is required"],
     },
 
-    email_verified_at: {
-      type: Date,
-      default: null,
-    },
+    email_verified_at: { type: Date, default: null },
 
     password: {
       type: String,
@@ -40,15 +36,9 @@ const userSchema = new Schema<IUser, IUserModel>(
     },
 
     passwordChangedAt: Date,
-
-    passwordResetCode: String,
-
-    passwordResetExpires: Date,
-
-    passwordResetVerified: {
-      type: Boolean,
-      default: false,
-    },
+    passwordResetCode: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    passwordResetAttempts: { type: Number, default: 0, select: false },
 
     role: {
       type: String,
@@ -62,51 +52,32 @@ const userSchema = new Schema<IUser, IUserModel>(
       default: USER_STATUS.ACTIVE,
     },
 
-    gender: {
-      type: String,
-      enum: Object.values(GENDER_TYPES),
-      default: null,
-    },
+    gender: { type: String, enum: Object.values(GENDER_TYPES), default: null },
 
-    phone: {
-      type: String,
-      sparse: true,
-      index: true,
-    },
+    phone: { type: String, sparse: true, index: true },
 
-    avatar: {
-      type: String,
-      default: null,
-    },
+    avatar: { url: String, publicId: String },
 
-    birth_date: {
-      type: Date,
-    },
+    birth_date: Date,
+    last_login_at: Date,
 
-    last_login_at: {
-      type: Date,
-    },
-
-    is_delete: {
-      type: Boolean,
-      default: false,
-      select: false,
-    },
+    is_deleted: { type: Boolean, default: false, select: false },
   },
   {
     timestamps: true,
-
     toJSON: {
       virtuals: true,
+      transform: (_doc, ret: Record<string, any>) => {
+        delete ret.password;
+        delete ret.passwordResetCode;
+        delete ret.passwordResetExpires;
+        delete ret.passwordResetAttempts;
+        return ret;
+      },
     },
-
-    toObject: {
-      virtuals: true,
-    },
-  }
+    toObject: { virtuals: true },
+  },
 );
-
-userSchema.index({ email: 1, status: 1 });
 
 userSchema.index({ role: 1 });
 
@@ -129,19 +100,20 @@ userSchema.virtual("payments", {
   localField: "_id",
 });
 
-userSchema.methods.comparePassword = async function (candidatePassword: string): Promise<boolean> {
-  return await bcrypt.compare(candidatePassword, this.password);
+userSchema.methods.comparePassword = function (candidatePassword: string) {
+  return bcrypt.compare(candidatePassword, this.password);
 };
 
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
-
   this.password = await bcrypt.hash(this.password, 12);
 });
 
-const User = mongoose.model<IUser, IUserModel>(
-  "User",
-  userSchema
+userSchema.pre(
+  /^(find|count)/,
+  function (this: mongoose.Query<unknown, IUser>) {
+    this.where({ is_deleted: { $ne: true } });
+  },
 );
 
-export default User;
+export default mongoose.model<IUser, IUserModel>("User", userSchema);

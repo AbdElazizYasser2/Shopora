@@ -1,37 +1,68 @@
-import ShippingMethod from "./shippingMethod.model.ts";
-import { IShippingMethod } from "./shippingMethod.interface.ts";
 import ApiError from "../../utils/ApiError.ts";
-import { t } from "../../utils/translate.ts";
+import { IShippingMethod } from "./shippingMethod.interface.ts";
+import ShippingMethod from "./shippingMethod.model.ts";
+
+const FIELDS = [
+  "name",
+  "description",
+  "cost",
+  "free_shipping_threshold",
+  "estimated_days_min",
+  "estimated_days_max",
+  "is_active",
+];
+
+const pickFields = (body: Record<string, unknown>) =>
+  Object.fromEntries(
+    FIELDS.filter((f) => body[f] !== undefined).map((f) => [f, body[f]]),
+  );
+
+const findOrFail = async (id: string, onlyActive = false) => {
+  const method = await ShippingMethod.findOne({
+    _id: id,
+    ...(onlyActive && { is_active: true }),
+  });
+  if (!method) throw new ApiError("shippingMethod:not_found", 404, { id });
+  return method;
+};
+
+const save = async (method: IShippingMethod) => {
+  await method.validate();
+  const { estimated_days_min: min, estimated_days_max: max } = method;
+  if (min != null && max != null && max < min) {
+    throw new ApiError("shippingMethod:max_days_greater", 400);
+  }
+  return method.save();
+};
 
 export const getAllShippingMethods = async () => {
-  const shippingMethods = await ShippingMethod.find({ is_active: true });
-  return {
-    results: shippingMethods.length,
-    data: shippingMethods,
-  };
+  const methods = await ShippingMethod.find({ is_active: true }).sort("cost");
+  return { results: methods.length, data: methods };
 };
 
-export const getShippingMethodById = async (id: string) => {
-  const shippingMethod = await ShippingMethod.findById(id);
-  if (!shippingMethod)
-    throw new ApiError(t("shippingMethod:not_found", { id }), 404);
-  return shippingMethod;
-};
+export const getShippingMethodById = (id: string) => findOrFail(id, true);
 
-export const createShippingMethod = async (data: Partial<IShippingMethod>) => {
-  const shippingMethod = await ShippingMethod.create(data);
-  return shippingMethod;
-};
+export const createShippingMethod = (body: Record<string, unknown>) =>
+  save(new ShippingMethod(pickFields(body)));
 
-export const updateShippingMethod = async (id: string, data: Partial<IShippingMethod>) => {
-  const shippingMethod = await ShippingMethod.findByIdAndUpdate(id, data, { new: true });
-  if (!shippingMethod)
-    throw new ApiError(t("shippingMethod:not_found", { id }), 404);
-  return shippingMethod;
+export const updateShippingMethod = async (
+  id: string,
+  body: Record<string, unknown>,
+) => {
+  const method = await findOrFail(id);
+  method.set(pickFields(body));
+  return save(method);
 };
 
 export const deleteShippingMethod = async (id: string) => {
-  const shippingMethod = await ShippingMethod.findByIdAndDelete(id);
-  if (!shippingMethod)
-    throw new ApiError(t("shippingMethod:not_found", { id }), 404);
+  const method = await ShippingMethod.findByIdAndDelete(id);
+  if (!method) throw new ApiError("shippingMethod:not_found", 404, { id });
+};
+
+export const calculateShippingCost = async (id: string, subtotal: number) => {
+  const { cost, free_shipping_threshold: threshold } = await findOrFail(
+    id,
+    true,
+  );
+  return threshold != null && subtotal >= threshold ? 0 : cost;
 };

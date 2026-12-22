@@ -1,66 +1,48 @@
-import { check, body } from "express-validator";
-import validatorMiddleware from "../../middlewares/validation.middleware.ts";
+import { body, Meta, param } from "express-validator";
 import { PAYMENT_METHODS, PAYMENT_STATUS } from "../../constants/payment.ts";
-import { t } from "../../utils/translate.ts";
+import validatorMiddleware from "../../middlewares/validation.middleware.ts";
+
+const msg =
+  (key: string) =>
+  (_: unknown, { req }: Meta) =>
+    (req as any).t(`payment:${key}`);
+const idRule = param("id").isMongoId().withMessage(msg("id_invalid"));
 
 export const createTransactionValidator = [
-  check("order")
-    .notEmpty().withMessage(t("payment:order_id_required"))
-    .isMongoId().withMessage(t("payment:order_id_invalid")),
-
-  check("payment_method")
-    .notEmpty().withMessage(t("payment:method_required"))
-    .isIn(Object.values(PAYMENT_METHODS)).withMessage(t("payment:method_invalid")),
-
-  check("amount")
-    .notEmpty().withMessage(t("payment:amount_required"))
-    .isNumeric().withMessage(t("payment:amount_invalid"))
-    .isFloat({ min: 0 }).withMessage(t("payment:amount_negative")),
-
-  check("currency")
-    .optional()
-    .isString().withMessage(t("payment:currency_invalid"))
-    .isLength({ min: 3, max: 3 }).withMessage(t("payment:currency_length")),
-
-  check("status")
-    .optional()
-    .isIn(Object.values(PAYMENT_STATUS)).withMessage(t("payment:status_invalid")),
-
-  validatorMiddleware,
-];
-
-export const getTransactionValidator = [
-  check("id").isMongoId().withMessage(t("payment:id_invalid")),
+  body("order").isMongoId().withMessage(msg("order_id_invalid")),
+  body("payment_method")
+    .isIn(Object.values(PAYMENT_METHODS))
+    .withMessage(msg("method_invalid")),
   validatorMiddleware,
 ];
 
 export const updateTransactionStatusValidator = [
-  check("id").isMongoId().withMessage(t("payment:id_invalid")),
-
+  idRule,
   body("status")
-    .notEmpty().withMessage(t("payment:status_required"))
-    .isIn(Object.values(PAYMENT_STATUS)).withMessage(t("payment:status_invalid")),
-
+    .isIn(Object.values(PAYMENT_STATUS))
+    .withMessage(msg("status_invalid")),
   body("payment_result.id")
     .optional()
-    .isString().withMessage(t("payment:result_id_invalid")),
-
+    .isString()
+    .withMessage(msg("result_id_invalid")),
   body("payment_result.status")
     .optional()
-    .isString().withMessage(t("payment:result_status_invalid")),
-
+    .isString()
+    .withMessage(msg("result_status_invalid")),
   body("payment_result.update_time")
     .optional()
-    .isString().withMessage(t("payment:result_time_invalid")),
-
+    .isString()
+    .withMessage(msg("result_time_invalid")),
   body("payment_result.email_address")
     .optional()
-    .isEmail().withMessage(t("payment:result_email_invalid")),
-
+    .isEmail()
+    .withMessage(msg("result_email_invalid")),
   validatorMiddleware,
 ];
 
+export const getTransactionValidator = [idRule, validatorMiddleware];
+
 export const getOrderTransactionsValidator = [
-  check("orderId").isMongoId().withMessage(t("payment:order_id_invalid")),
+  param("orderId").isMongoId().withMessage(msg("order_id_invalid")),
   validatorMiddleware,
 ];

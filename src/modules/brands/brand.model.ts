@@ -1,5 +1,5 @@
 import mongoose, { Schema } from "mongoose";
-import slugify from 'slugify';
+import slugify from "slugify";
 import { IBrand, IBrandModel } from "./brand.interface.ts";
 
 const brandSchema = new Schema<IBrand, IBrandModel>(
@@ -7,62 +7,44 @@ const brandSchema = new Schema<IBrand, IBrandModel>(
     name: {
       type: String,
       unique: true,
-      required: [true, 'Brand name is required'],
+      trim: true,
+      required: [true, "Brand name is required"],
     },
 
-    slug: {
-      type: String,
-      unique: true,
-      lowercase: true,
-    },
+    slug: { type: String, unique: true, lowercase: true },
 
-    logo: {
-      type: String,
-      default: null,
-    },
+    logo: { url: String, publicId: String },
 
-    website: {
-      type: String,
-      default: null,
-    },
+    website: { type: String, default: null },
 
     description: { type: String },
 
     is_active: { type: Boolean, default: true },
 
-    is_delete: { type: Boolean, default: false, select: false },
+    is_deleted: { type: Boolean, default: false, select: false },
   },
   {
     timestamps: true,
     toJSON: { virtuals: true },
-    toObject: { virtuals: true }
-  }
+    toObject: { virtuals: true },
+  },
 );
 
-brandSchema.virtual("logo_url").get(function (this: IBrand) {
-  if (this.logo && !this.logo.startsWith("http")) {
-    return `${process.env.BASE_URL}/brands/${this.logo}`;
-  }
-  return this.logo;
-});
-
-brandSchema.pre("save", function (this: IBrand) {
+brandSchema.pre("save", function () {
   if (this.isModified("name") || !this.slug) {
-    this.slug = slugify(this.name as string, { lower: true, strict: true });
+    this.slug = slugify(this.name, {
+      lower: true,
+      trim: true,
+      remove: /[*+~.()'"!:@\/?#]/g,
+    });
   }
 });
 
-brandSchema.pre("findOneAndUpdate", function () {
-  const update = this.getUpdate() as { name?: string; slug?: string };
-  if (update?.name) {
-    update.slug = slugify(update.name, { lower: true, strict: true });
-  }
-});
-
-brandSchema.index({ slug: 1, is_active: 1 });
-
-const Brand = mongoose.model<IBrand, IBrandModel>(
-  "Brand", 
-  brandSchema
+brandSchema.pre(
+  /^(find|count)/,
+  function (this: mongoose.Query<unknown, IBrand>) {
+    this.where({ is_deleted: { $ne: true } });
+  },
 );
-export default Brand;
+
+export default mongoose.model<IBrand, IBrandModel>("Brand", brandSchema);

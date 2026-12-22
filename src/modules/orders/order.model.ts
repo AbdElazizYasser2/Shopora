@@ -1,5 +1,9 @@
 import mongoose, { Schema } from "mongoose";
-import { ORDER_STATUS, PAYMENT_METHODS, PAYMENT_STATUS } from "../../constants/order.ts";
+import {
+  ORDER_STATUS,
+  PAYMENT_METHODS,
+  PAYMENT_STATUS,
+} from "../../constants/order.ts";
 import { IOrder, IOrderModel } from "./order.interface.ts";
 
 const orderSchema = new Schema<IOrder, IOrderModel>(
@@ -124,7 +128,7 @@ const orderSchema = new Schema<IOrder, IOrderModel>(
     timestamps: true,
     toJSON: { virtuals: true },
     toObject: { virtuals: true },
-  }
+  },
 );
 
 orderSchema.index({ user: 1, status: 1 });
@@ -137,21 +141,19 @@ orderSchema.virtual("transactions", {
   justOne: true,
 });
 
-orderSchema.pre(/^find/, function () {
-  (this as mongoose.Query<IOrder[], IOrder>)
-    .where({ is_deleted: false })
-    .populate({
-      path: "user",
-      select: "first_name last_name email phone",
-    })
-    .populate({
-      path: "cartItems.product",
-      select: "name image",
-    });
+orderSchema.pre(
+  /^(find|count)/,
+  function (this: mongoose.Query<unknown, IOrder>) {
+    this.where({ is_deleted: { $ne: true } });
+  },
+);
+
+orderSchema.pre(/^find/, function (this: mongoose.Query<unknown, IOrder>) {
+  this.populate({
+    path: "user",
+    select: "first_name last_name email phone",
+  }).populate({ path: "cartItems.product", select: "name image" });
 });
 
-const Order = mongoose.model<IOrder, IOrderModel>(
-  "Order", 
-  orderSchema
-);
+const Order = mongoose.model<IOrder, IOrderModel>("Order", orderSchema);
 export default Order;

@@ -22,7 +22,7 @@ export interface IAddress extends Document {
   country: string;
 
   is_default: boolean;
-  is_delete: boolean;
-};
+  is_deleted: boolean;
+}
 
 export interface IAddressModel extends Model<IAddress> {}

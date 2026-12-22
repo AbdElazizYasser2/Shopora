@@ -1,6 +1,5 @@
 import { Document, Model } from "mongoose";
-import { UserRole } from "../../constants/auth.ts";
-import { UserStatus } from "../../constants/auth.ts";
+import { UserRole, UserStatus } from "../../constants/auth.ts";
 import { GenderTypes } from "../../constants/user.ts";
 
 export interface IUser extends Document {
@@ -9,25 +8,18 @@ export interface IUser extends Document {
   email: string;
   email_verified_at: Date | null;
   password: string;
-
   passwordChangedAt?: Date;
   passwordResetCode?: string;
   passwordResetExpires?: Date;
-  passwordResetVerified: boolean;
-
+  passwordResetAttempts: number;
   role: UserRole;
   status: UserStatus;
-
   gender: GenderTypes | null;
-
   phone?: string;
-  avatar: string | null;
-
+  avatar?: { url?: string; publicId?: string };
   birth_date?: Date;
   last_login_at?: Date;
-
-  is_delete: boolean;
-
+  is_deleted: boolean;
   comparePassword(candidatePassword: string): Promise<boolean>;
 }
 

@@ -1,100 +1,77 @@
-import { check, body } from "express-validator";
+import { body, Meta, param } from "express-validator";
 import validatorMiddleware from "../../middlewares/validation.middleware.ts";
-import { t } from "../../utils/translate.ts";
+
+const msg =
+  (key: string) =>
+  (_: unknown, { req }: Meta) =>
+    (req as any).t(key);
+const idRule = param("id").isMongoId().withMessage(msg("order:id_invalid"));
+const required = (field: string, key: string) =>
+  body(field).notEmpty().withMessage(msg(key));
 
 export const createOrderValidator = [
-  check("cartItems")
-    .notEmpty().withMessage(t("order:cart_items_required"))
-    .isArray({ min: 1 }).withMessage(t("order:cart_items_min")),
-
-  check("cartItems.*.product")
-    .notEmpty().withMessage(t("order:product_id_required"))
-    .isMongoId().withMessage(t("order:product_id_invalid")),
-
-  check("cartItems.*.quantity")
-    .notEmpty().withMessage(t("order:quantity_required"))
-    .isInt({ min: 1 }).withMessage(t("order:quantity_min")),
-
-  check("cartItems.*.color")
+  body("cartItems")
+    .isArray({ min: 1 })
+    .withMessage(msg("order:cart_items_min")),
+  body("cartItems.*.product")
+    .isMongoId()
+    .withMessage(msg("order:product_id_invalid")),
+  body("cartItems.*.quantity")
+    .isInt({ min: 1 })
+    .withMessage(msg("order:quantity_min")),
+  body("cartItems.*.color")
     .optional()
-    .isString().withMessage(t("order:color_invalid")),
-
-  check("shippingAddress")
-    .notEmpty().withMessage(t("order:shipping_address_required")),
-
-  check("shippingAddress.phone")
-    .notEmpty().withMessage(t("order:phone_required"))
+    .isString()
+    .withMessage(msg("order:color_invalid")),
+  required("shippingAddress", "order:shipping_address_required"),
+  required("shippingAddress.phone", "order:phone_required")
+    .bail()
     .isMobilePhone(["ar-EG", "ar-SA", "ar-KW"])
-    .withMessage(t("order:phone_invalid")),
-
-  check("shippingAddress.city")
-    .notEmpty().withMessage(t("order:city_required")),
-
-  check("shippingAddress.details")
-    .notEmpty().withMessage(t("order:details_required")),
-
-  check("shippingAddress.postalCode")
+    .withMessage(msg("order:phone_invalid")),
+  required("shippingAddress.city", "order:city_required"),
+  required("shippingAddress.details", "order:details_required"),
+  body("shippingAddress.postalCode")
     .optional()
-    .isPostalCode("any").withMessage(t("order:postal_code_invalid")),
-
-  check("shipping_cost")
+    .isPostalCode("any")
+    .withMessage(msg("order:postal_code_invalid")),
+  body("paymentMethodType")
     .optional()
-    .isNumeric().withMessage(t("order:shipping_cost_invalid"))
-    .isFloat({ min: 0 }).withMessage(t("order:shipping_cost_negative")),
-
-  check("paymentMethodType")
+    .isIn(["card", "cash"])
+    .withMessage(msg("order:payment_method_invalid")),
+  body("coupon_code")
     .optional()
-    .isIn(["card", "cash"]).withMessage(t("order:payment_method_invalid")),
-
-  check("coupon_code")
-    .optional()
-    .isString().withMessage(t("order:coupon_code_invalid")),
-
-  check("discount")
-    .optional()
-    .isNumeric().withMessage(t("order:discount_invalid"))
-    .isFloat({ min: 0 }).withMessage(t("order:discount_negative")),
-
-  check("notes")
-    .optional()
-    .isString().withMessage(t("order:notes_invalid")),
-
-  validatorMiddleware,
-];
-
-export const getOrderValidator = [
-  check("id").isMongoId().withMessage(t("order:id_invalid")),
+    .isString()
+    .withMessage(msg("order:coupon_code_invalid")),
+  body("notes").optional().isString().withMessage(msg("order:notes_invalid")),
+  body("shipping_method")
+    .isMongoId()
+    .withMessage(msg("order:shipping_method_invalid")),
   validatorMiddleware,
 ];
 
 export const updateOrderStatusValidator = [
-  check("id").isMongoId().withMessage(t("order:id_invalid")),
-
+  idRule,
   body("status")
-    .notEmpty().withMessage(t("order:status_required"))
-    .isIn(["pending", "processing", "shipped", "delivered", "cancelled", "failed"])
-    .withMessage(t("order:status_invalid")),
-
+    .isIn([
+      "pending",
+      "processing",
+      "shipped",
+      "delivered",
+      "cancelled",
+      "failed",
+    ])
+    .withMessage(msg("order:status_invalid")),
   validatorMiddleware,
 ];
 
 export const updatePaymentStatusValidator = [
-  check("id").isMongoId().withMessage(t("order:id_invalid")),
-
+  idRule,
   body("payment_status")
-    .notEmpty().withMessage(t("order:payment_status_required"))
     .isIn(["pending", "paid", "failed", "refunded"])
-    .withMessage(t("order:payment_status_invalid")),
-
+    .withMessage(msg("order:payment_status_invalid")),
   validatorMiddleware,
 ];
 
-export const cancelOrderValidator = [
-  check("id").isMongoId().withMessage(t("order:id_invalid")),
-  validatorMiddleware,
-];
-
-export const deleteOrderValidator = [
-  check("id").isMongoId().withMessage(t("order:id_invalid")),
-  validatorMiddleware,
-];
+export const getOrderValidator = [idRule, validatorMiddleware];
+export const cancelOrderValidator = getOrderValidator;
+export const deleteOrderValidator = getOrderValidator;

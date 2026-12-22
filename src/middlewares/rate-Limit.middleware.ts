@@ -1,27 +1,33 @@
-import rateLimit from "express-rate-limit";
+import rateLimit, { Options } from "express-rate-limit";
+import { RedisReply, RedisStore } from "rate-limit-redis";
+import redis from "../config/redis.ts";
+import ApiError from "../utils/ApiError.ts";
 
-export const globalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  message: "Too many requests, please try again after 15 minutes",
-});
+const createLimiter = (
+  name: string,
+  limit: number,
+  options: Partial<Options> = {},
+) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    passOnStoreError: true,
+    store: new RedisStore({
+      prefix: `rl:${name}:`,
+      sendCommand: (command: string, ...args: string[]) =>
+        redis.call(command, ...args) as Promise<RedisReply>,
+    }),
+    handler: (req, res, next) =>
+      next(new ApiError("Too many requests, please try again later", 429)),
+    ...options,
+  });
 
-export const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  message: "Too many login attempts, please try again after 15 minutes",
+export const globalLimiter = createLimiter("global", 300);
+export const authLimiter = createLimiter("auth", 10, {
+  skipSuccessfulRequests: true,
 });
-
-export const paymentLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 20,
-  message: {
-    success: false,
-    message: "Too many payment requests. Please try again later.",
-  }
-});
-
-export const paymentReadLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-});
+export const forgotPasswordLimiter = createLimiter("forgot", 3);
+export const paymentLimiter = createLimiter("payment", 20);
+export const paymentReadLimiter = createLimiter("payment-read", 100);
